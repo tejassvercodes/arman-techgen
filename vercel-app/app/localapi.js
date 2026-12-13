@@ -203,7 +203,6 @@
                 return Object.assign(view(B), { batches: [summary(B)] });
             }
             if (method === 'POST' && rest === 'papers') {
-                if (!settingsOk(B.settings)) bad('Fill in the issue details first (volume, issue, month, year, first paper number, first page).');
                 const files = body.getAll('papers');
                 if (!files.length) bad('Choose at least one Word file.');
                 const rejected = [], old = [], broken = [], dupes = [];

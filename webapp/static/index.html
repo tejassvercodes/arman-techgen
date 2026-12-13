@@ -688,7 +688,7 @@ function settingsDirty() {
 }
 function canUpload() { return !!(data && data.ready && !formTouched); }
 function updateDrop() {
-  drop.classList.toggle("off", !canUpload());
+  drop.classList.toggle("off", false);                  // files can be dropped any time; they wait for the details
   $("dropHint").textContent = "";
 }
 async function autoSave() {
@@ -786,13 +786,13 @@ async function journalFromFiles(fileList) {
 async function upload(fileList) {
   fileList = [...fileList];                                  // the file box is emptied right after; keep the files
   if (!(await journalFromFiles(fileList))) return;
-  if (!canUpload()) { toast("Fill in the issue details first.", true); return; }
   const fd = new FormData();
   [...fileList].forEach(f => fd.append("papers", f));
   try {
     toast("Uploading " + fileList.length + " file(s)…");
     const r = await api(base() + "/papers", { method: "POST", body: fd });
     if (r.warning) toast(r.warning, true);
+    if (!r.ready && r.papers.length) toast("Added. Fill in the remaining issue details (page no.) and the papers will be formatted.");
     setData(r);
     const hit = batches.find(b => b.id === cur); if (hit) hit.count = r.papers.length;
     renderBatches();
@@ -803,7 +803,6 @@ fileInput.addEventListener("change", () => { if (fileInput.files.length) upload(
 ["dragleave", "drop"].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.remove("over"); }));
 drop.addEventListener("drop", e => { if (e.dataTransfer.files.length) upload(e.dataTransfer.files); });
 drop.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); fileInput.click(); } });
-drop.addEventListener("click", e => { if (!canUpload()) { e.preventDefault(); toast("Fill in the issue details first.", true); } });
 
 /* ---------- papers ---------- */
 let announcedKey = "", teBatch = "";                        // what the last "TE completed" message was for

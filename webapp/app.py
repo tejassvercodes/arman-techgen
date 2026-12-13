@@ -784,8 +784,6 @@ def api_upload(bid):
     if not files:
         return jsonify(error="Choose at least one Word file."), 400
     b = load(bid)
-    if not settings_ok(b["settings"]):
-        return jsonify(error="Fill in the issue details first (volume, issue, month, year, first paper number, first page)."), 400
     added, rejected, dupes = [], [], []
     for f in files:
         name = secure_filename(f.filename or "") or "paper.docx"
