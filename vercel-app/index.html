@@ -725,7 +725,32 @@ $("settings").addEventListener("submit", e => { e.preventDefault(); editSeq++; a
 
 /* ---------- upload ---------- */
 const drop = $("drop"), fileInput = $("files");
+// The journal named in a file name: "IARJSET1312139-O7-..." / "IJARCCE1511191-..." / "CCE 178 ..." / "ICE 18 ...".
+function journalFromName(name) {
+  const n = String(name || "").toUpperCase();
+  if (/IJIREEICE/.test(n)) return "ijireeice";
+  if (/IJARCCE/.test(n)) return "ijarcce";
+  if (/IARJSET/.test(n)) return "iarjset";
+  if (/IMRJR/.test(n)) return "imrjr";
+  const m = n.match(/^\s*(CCE|SET|ICE|RJR)(?![A-Z])/);
+  return m ? { CCE: "ijarcce", SET: "iarjset", ICE: "ijireeice", RJR: "imrjr" }[m[1]] : null;
+}
+// Before uploading: if every file names the same journal and it is not the one chosen, choose it (and save).
+async function journalFromFiles(fileList) {
+  const keys = [...new Set([...fileList].map(f => journalFromName(f.name)).filter(Boolean))];
+  if (keys.length > 1) { toast("These files are for different journals (" + keys.map(k => JOURNALS[k]).join(", ") + "). Upload one journal at a time.", true); return false; }
+  const key = keys[0];
+  if (!key || !JOURNALS[key] || key === $("s_journal").value) return true;
+  $("s_journal").value = key; markJournal();
+  if (window.setTheme) setTheme(key);
+  log("Journal set to " + JOURNALS[key] + " from the file name.", "info");
+  formTouched = true; editSeq++; clearTimeout(saveTimer);
+  await autoSave();
+  return true;
+}
 async function upload(fileList) {
+  fileList = [...fileList];                                  // the file box is emptied right after; keep the files
+  if (!(await journalFromFiles(fileList))) return;
   if (!canUpload()) { toast("Fill in the issue details first.", true); return; }
   const fd = new FormData();
   [...fileList].forEach(f => fd.append("papers", f));
