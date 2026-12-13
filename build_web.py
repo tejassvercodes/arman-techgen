@@ -48,7 +48,9 @@ rep('<script src="config.js"></script>', '''<script src="https://unpkg.com/pizzi
 <script src="https://unpkg.com/docx-preview@0.4.0/dist/docx-preview.min.js" integrity="sha384-UkwbeBm1NknJfLd5UU4RI1j7PidBeZE3tIiKY1k+n7RQ+kEJ0dkTC0u53xTtRC9r" crossorigin="anonymous"></script>
 <script src="https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js"></script>
 <script>if (window.pdfjsLib) pdfjsLib.GlobalWorkerOptions.workerSrc = "https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.worker.min.js";</script>
+<script src="https://unpkg.com/pdf-lib@1.17.1/dist/pdf-lib.min.js" integrity="sha384-weMABwrltA6jWR8DDe9Jp5blk+tZQh7ugpCsF3JwSA53WZM9/14PjS5LAJNHNjAI" crossorigin="anonymous"></script>
 <script src="app/certs.js"></script>
+<script src="app/paperpdf.js"></script>
 <script src="app/localapi.js"></script>''')
 
 # a private tool: no search engines, a clear message for browsers that cannot run it, and a warning before work is lost
@@ -62,31 +64,21 @@ const api = (path, opts) => LocalApi.api(path, opts);
 ''')
 rep('a.href = link(path); a.download = ""; a.style.display = "none";', 'a.href = link(path); a.download = LocalApi.filename(path); a.style.display = "none";')
 
-# word of a paper: Word only (no PDF in this edition); one ZIP built here
+# paper: Word and PDF buttons; one ZIP built here
 rep('''      done ? h("button", { class: "linkbtn" + on("paper"), type: "button", title: "Download the paper as Word and PDF", "aria-label": "Download the paper as Word and PDF",
         onclick: e => { pick(e, "paper"); downloadMany(["/files/" + cur + "/" + p.id + "/docx", "/files/" + cur + "/" + p.id + "/pdf"]); } }, h("i", { class: "fa-solid fa-download" }), " Word + PDF") : null,''',
-    '''      done ? h("button", { class: "linkbtn" + on("paper"), type: "button", title: "Download the formatted paper (Word)", "aria-label": "Download the formatted paper (Word)",
-        onclick: e => { pick(e, "paper"); downloadMany(["/files/" + cur + "/" + p.id + "/docx"]); } }, h("i", { class: "fa-solid fa-download" }), " Word") : null,''')
-rep('''      done ? h("a", { class: "linkbtn" + on("all"), href: link("/files/" + cur + "/" + p.id + "/bundle"), title: "Paper (Word and PDF), report and all certificates in one ZIP", onclick: e => pick(e, "all") }, "Download everything") : null,''',
-    '''      done ? h("button", { class: "linkbtn" + on("all"), type: "button", title: "The paper, its report and all certificates (Word and PDF) in one ZIP",
-        onclick: async e => { pick(e, "all"); try { const z = await LocalApi.bundle(p.id); const a = document.createElement("a"); a.href = z.url; a.download = z.name; a.style.display = "none"; document.body.append(a); a.click(); setTimeout(() => { a.remove(); URL.revokeObjectURL(z.url); }, 4000); } catch (ex) { toast(ex.message, true); } } }, "Download everything") : null,''')
-rep('''    paths.push("/files/" + cur + "/" + p.id + "/docx", "/files/" + cur + "/" + p.id + "/pdf");''', '''    paths.push("/files/" + cur + "/" + p.id + "/docx");''')
+    '''      done ? h("button", { class: "linkbtn" + on("paper"), type: "button", title: "Download the formatted paper as a Word file", "aria-label": "Download the formatted paper as a Word file",
+        onclick: e => { pick(e, "paper"); downloadMany(["/files/" + cur + "/" + p.id + "/docx"]); } }, h("i", { class: "fa-solid fa-download" }), " Word") : null,
+      done ? h("button", { class: "linkbtn" + on("pdf"), type: "button", title: "Download the formatted paper as a PDF", "aria-label": "Download the formatted paper as a PDF",
+        onclick: e => { pick(e, "pdf"); downloadPdf(p, e.currentTarget); } }, h("i", { class: "fa-solid fa-file-pdf" }), " PDF") : null,
+      done ? h("button", { class: "linkbtn" + on("wp"), type: "button", title: "Download the formatted paper as Word and PDF", "aria-label": "Download the formatted paper as Word and PDF",
+        onclick: e => { pick(e, "wp"); downloadSet(p, e.currentTarget, false); } }, h("i", { class: "fa-solid fa-download" }), " Word + PDF") : null,''')
+rep('''        onclick: e => { pick(e, "all"); const base = "/files/" + cur + "/" + p.id + "/";
+          downloadMany([base + "docx", base + "pdf", ...certPaths(p, p.certs && p.certs.status === "ok" ? p.certs.files.filter(f => f.kind === "single") : [])]); } }, "Download all") : null,''',
+    '''        onclick: e => { pick(e, "all"); downloadSet(p, e.currentTarget, true); } }, "Download all") : null,''')
 rep('data.papers.filter(p => p.status === "done" && p.pages != null)', 'data.papers.filter(p => p.status === "done" && p.pages != null)', count=s.count('data.papers.filter(p => p.status === "done" && p.pages != null)'))
-rep('title: "Every paper (Word and PDF) and every certificate (Word and PDF, one per author)"', 'title: "Every paper (Word) and every certificate (Word and PDF, one per author)"', count=s.count('title: "Every paper (Word and PDF) and every certificate (Word and PDF, one per author)"')) if 'title: "Every paper (Word and PDF) and every certificate' in s else None
-s = s.replace('Every paper (Word and PDF) and every certificate (Word and PDF, one per author)', 'Every paper (Word) and every certificate (Word and PDF, one per author)')
-
-# the page count is an estimate in this edition: shown, and editable
-rep('''    done && p.doi ? h("div", { class: "prow" },
-      h("div", { class: "fld doi" },
-        h("div", { class: "doi-wrap" }, h("span", {}, prefixNow()), doi)),
-      ) : null,''', '''    done ? h("div", { class: "prow" },
-      p.doi ? h("div", { class: "fld doi" }, h("div", { class: "doi-wrap" }, h("span", {}, prefixNow()), doi)) : null,
-      h("div", { class: "fld pgs" + (p.unsure && p.unsure.length && !p.pages_manual ? " unsure" : "") },
-        h("label", {}, p.pages_manual ? "Pages (yours)" : "Pages (estimate)"),
-        h("input", { type: "number", min: "1", max: "999", value: p.pages != null ? p.pages : "", "aria-label": "Number of pages of this paper in Word",
-          title: "The number of pages Word shows for this paper. Change it if Word shows a different number: the next papers are renumbered.",
-          onchange: e => patch(p.id, { pages: e.target.value }) }))) : null,
-    done && p.unsure && p.unsure.length && !p.pages_manual ? h("p", { class: "pgnote" }, "Check the page count in Word: " + p.unsure[0]) : null,''')
+rep('title: "Every paper (Word and PDF) and every certificate (Word and PDF, one per author)"', 'title: "Every paper and every certificate (Word and PDF, one per author)"', count=s.count('title: "Every paper (Word and PDF) and every certificate (Word and PDF, one per author)"')) if 'title: "Every paper (Word and PDF) and every certificate' in s else None
+s = s.replace('Every paper (Word and PDF) and every certificate (Word and PDF, one per author)', 'Every paper and every certificate (Word and PDF, one per author)')
 
 # previews are drawn here from the Word files (docx-preview), not from PDFs
 cut('async function previewCerts(p) {', '''/* live preview of the "all certificates in one file" PDF of the selected paper */''', '''// Word files drawn in the page (docx-preview): `fit` is "width" (pages stacked) or "page" (one page fills the box).
@@ -155,6 +147,7 @@ async function previewCerts(p) {
   const all = p.certs && p.certs.files ? p.certs.files.find(f => f.kind === "all") : null;
   const src = all ? LocalApi.certDocx(p.id, all.stem) : null;
   $("mTitle").textContent = "Certificates — " + (p.title || p.name);
+  $("mFlags").hidden = false;
   $("mFlags").replaceChildren(h("h3", {}, "Certificates"),
     ...((p.cert_data && p.cert_data.authors) || []).map((a, i) => h("div", { class: "good", style: "margin-bottom:.4rem" }, (i + 1) + ". " + a.name, h("small", { style: "display:block;opacity:.8" }, a.designation))));
   modal.showModal();
@@ -174,11 +167,7 @@ cut('''  if (!$("cpPages").querySelector("img")) cpNote("Preparing the preview�
 cut('async function preview(p) {', '''/* ---------- start ---------- */''', '''async function preview(p) {
   $("mTitle").textContent = (p.title || p.name);
   $("mPages").replaceChildren(h("div", { class: "loading" }, "Preparing the preview…"));
-  $("mFlags").replaceChildren(
-    h("h3", {}, p.flags.length ? "Needs your eye" : "All clear"),
-    ...(p.flags.length ? p.flags.map(f => h("div", { class: "flag" }, f.message + (f.more ? " (and " + f.more + " more)" : ""), f.near ? h("small", {}, "near: “" + f.near + "”") : null))
-                   : [h("div", { class: "good" }, "Nothing was flagged.")]),
-    h("p", { class: "note" }, "This preview is drawn by the browser and can differ slightly from Word (fonts, spacing). Open the Word file to check the final look."));
+  $("mFlags").replaceChildren(); $("mFlags").hidden = true;      // the paper preview is the pages only
   modal.showModal();
   const src = LocalApi.docxBytes(p.id);
   if (!src) { $("mPages").replaceChildren(h("div", { class: "loading" }, "The paper is not ready.")); return; }
@@ -187,8 +176,47 @@ cut('async function preview(p) {', '''/* ---------- start ---------- */''', '''a
 
 ''')
 
-rep('Word files (.docx, .doc). You can add several at once.', 'Word files (.docx). You can add several at once.', count=s.count('Word files (.docx, .doc). You can add several at once.'))
 rep('accept=".docx,.doc,.rtf,.odt"', 'accept=".docx"')
+rep('</script>\n</body>', '''</script>
+<script>
+// the paper as a PDF, drawn in this browser
+async function downloadPdf(p, btn) {
+  const old = btn.innerHTML;
+  btn.disabled = true; btn.textContent = "Making PDF…"; dlBusy("Making the PDF…");
+  try {
+    const f = await LocalApi.paperPdf(p.id);
+    const a = document.createElement("a"); a.href = f.url; a.download = f.name; a.style.display = "none";
+    document.body.append(a); a.click(); setTimeout(function () { a.remove(); URL.revokeObjectURL(f.url); }, 4000);
+    dlBusy("Downloading the PDF…", 1800);
+  } catch (ex) { dlBusy(""); toast("The PDF could not be made: " + ex.message, true); }
+  btn.innerHTML = old; btn.disabled = false;
+}
+// the paper (Word and PDF) and, with `certs`, each author's certificate (Word and PDF): separate files, no ZIP
+async function downloadSet(p, btn, certs) {
+  const old = btn.innerHTML;
+  btn.disabled = true; btn.textContent = "Preparing…"; dlBusy("Preparing the download…");
+  try {
+    const items = [], base = "/files/" + cur + "/" + p.id + "/";
+    items.push({ href: link(base + "docx"), name: LocalApi.filename(base + "docx") });
+    const f = await LocalApi.paperPdf(p.id);
+    items.push({ href: f.url, name: f.name });
+    if (certs && p.certs && p.certs.status === "ok") {
+      p.certs.files.filter(e => e.kind === "single").forEach(e => ["docx", "pdf"].forEach(fmt => {
+        if (fmt === "pdf" && !e.pdf) return;
+        const path = base + "cert?name=" + encodeURIComponent(e.stem) + "&fmt=" + fmt;
+        items.push({ href: link(path), name: LocalApi.filename(path) });
+      }));
+    } else if (certs) toast("The certificates are not ready, so only the paper is downloaded.", true);
+    items.forEach((it, i) => setTimeout(() => {
+      const a = document.createElement("a"); a.href = it.href; a.download = it.name; a.style.display = "none";
+      document.body.append(a); a.click(); setTimeout(() => a.remove(), 1000);
+    }, i * 500));
+    log("Downloading " + items.length + " files…", "info"); dlBusy("Downloading " + items.length + " files…", items.length * 500 + 1200);
+  } catch (ex) { dlBusy(""); toast("The download could not be made: " + ex.message, true); }
+  btn.innerHTML = old; btn.disabled = false;
+}
+</script>
+</body>''')
 # start the engines while the user fills in the details
 rep('''    const meta = await api("/api/meta");''', '''    log("Starting the formatter in this browser (the first visit loads about 15 MB)…");
     window.Certs.warm();

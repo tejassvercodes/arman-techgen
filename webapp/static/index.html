@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Arman - Workspace</title>
+<title>AWS - Arman Workspace (v1.0)</title>
 <meta name="description" content="Format student papers to the journal layout and make the authors' certificates in one step.">
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20viewBox%3D%220%200%2032%2032%22%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%3E%3Cdefs%3E%3ClinearGradient%20id%3D%22af%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%3Cstop%20offset%3D%220%22%20stop-color%3D%22%236366f1%22%2F%3E%3Cstop%20offset%3D%221%22%20stop-color%3D%22%23a855f7%22%2F%3E%3C%2FlinearGradient%3E%3C%2Fdefs%3E%3Crect%20width%3D%2232%22%20height%3D%2232%22%20rx%3D%229%22%20fill%3D%22url(%23af)%22%2F%3E%3Cpath%20fill%3D%22%23fff%22%20fill-rule%3D%22evenodd%22%20stroke%3D%22%23fff%22%20stroke-width%3D%221.2%22%20stroke-linejoin%3D%22round%22%20d%3D%22M16%206.4L25.7%2025.6H21.5L19.9%2022.3H12.1L10.5%2025.6H6.3ZM16%2013.7L13.9%2018.3H18.1Z%22%2F%3E%3C%2Fsvg%3E">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -12,11 +12,62 @@
 <style>
   /* Same look as the certificate generator (certificate-generator/styles.css). */
   :root {
-    --bg-app: #0a0a0c; --bg-card: #121216; --bg-input: #1a1a22; --border: #252530;
-    --text: #e4e4e7; --text-muted: #8b8b9e; --accent: #6366f1; --accent-hover: #4f46e5; --accent-light: #818cf8;
+    --bg-app: #0a0a0c; --bg-card: #121216; --bg-input: #1a1a22; --border: #252530; --border-strong: #3b3b4a; --bg-deep: #050507;
+    --text: #e4e4e7; --text-muted: #8b8b9e; --accent: #6366f1; --accent-hover: #4f46e5; --accent-light: #818cf8; --accent-soft: #a5b4fc;
+    --accent-rgb: 99, 102, 241; --logo-b: #a855f7;
     --success: #10b981; --danger: #ef4444; --warn: #f59e0b;
     --font: 'Inter', system-ui, sans-serif;
   }
+  /* Colour themes: mild, dark and calm.  The sun button in the header picks one. */
+  /* one theme per journal, from the colours of its website: IJARCCE navy + orange, IJIREEICE navy + blue + lime,
+     IARJSET deep teal + aqua + gold, IMRJR charcoal + blue + crimson.  Choosing the journal switches to its theme. */
+  :root[data-theme="ijarcce"] { --bg-app: #0a1220; --bg-card: #0f1a2e; --bg-input: #152339; --border: #22344f; --border-strong: #345175; --bg-deep: #060c17;
+    --text: #e6ebf3; --text-muted: #8c9bb3; --accent: #c8742d; --accent-hover: #ad6224; --accent-light: #f0a35e; --accent-soft: #f6caa0; --accent-rgb: 200, 116, 45; --logo-b: #3b6fb0; }
+  :root[data-theme="ijireeice"] { --bg-app: #0b1522; --bg-card: #101e31; --bg-input: #172a43; --border: #25405f; --border-strong: #39597f; --bg-deep: #070e18;
+    --text: #e5ecf4; --text-muted: #8ea3bd; --accent: #3b86c9; --accent-hover: #2f70ab; --accent-light: #a6d86d; --accent-soft: #cfe9b0; --accent-rgb: 59, 134, 201; --logo-b: #7fb94f; }
+  :root[data-theme="iarjset"] { --bg-app: #071315; --bg-card: #0d1c1f; --bg-input: #132a2d; --border: #1f3c40; --border-strong: #2f5a60; --bg-deep: #040c0d;
+    --text: #e2eeee; --text-muted: #86a5a7; --accent: #1b8f82; --accent-hover: #167a6f; --accent-light: #4fd1c0; --accent-soft: #a2e4db; --accent-rgb: 27, 143, 130; --logo-b: #c88a2c; }
+  :root[data-theme="imrjr"] { --bg-app: #0d0d17; --bg-card: #15152a; --bg-input: #1d1d38; --border: #2b2b4a; --border-strong: #45456e; --bg-deep: #08080f;
+    --text: #e8e8f2; --text-muted: #9393b4; --accent: #2f6fc0; --accent-hover: #2759a0; --accent-light: #6fa3e6; --accent-soft: #b2cdf2; --accent-rgb: 47, 111, 192; --logo-b: #c0304f; }
+  body, .card, .logs, .linkbtn, .drop { transition: background-color .25s ease, border-color .25s ease, color .25s ease; }
+  .themebtn { display: inline-flex; align-items: center; justify-content: center; width: 2.2rem; height: 2.2rem; border-radius: 99px; cursor: pointer;
+    border: 1px solid var(--border-strong); background: rgba(255,255,255,.05); color: #f5c451; }
+  .themebtn:hover { border-color: var(--accent); background: rgba(var(--accent-rgb), .14); }
+  .themebtn svg { width: 1.2rem; height: 1.2rem; transition: transform .5s ease; }
+  .themebtn:hover svg, .themebtn[aria-expanded="true"] svg { transform: rotate(45deg); }
+  .themewrap { position: relative; }
+  .thememenu { position: absolute; right: 0; top: calc(100% + 0.5rem); z-index: 30; min-width: 12.5rem; padding: 0.4rem; border-radius: 12px;
+    background: var(--bg-card); border: 1px solid var(--border-strong); box-shadow: 0 12px 32px rgba(0,0,0,.5); display: flex; flex-direction: column; gap: 0.15rem; }
+  .thememenu .ttl { font-size: 0.72rem; letter-spacing: .08em; text-transform: uppercase; color: var(--text-muted); padding: 0.35rem 0.6rem 0.25rem; }
+  .themeopt { display: flex; align-items: center; gap: 0.7rem; width: 100%; text-align: left; padding: 0.5rem 0.6rem; border: 0; border-radius: 8px; background: transparent; cursor: pointer; font-size: 0.86rem; }
+  .themeopt:hover { background: rgba(255,255,255,.06); }
+  .themeopt[aria-checked="true"] { background: rgba(var(--accent-rgb), .16); }
+  .themeopt .dots { display: inline-flex; flex: none; }
+  .themeopt .dots i { width: 0.95rem; height: 0.95rem; border-radius: 50%; border: 1px solid rgba(255,255,255,.18); margin-right: -0.3rem; }
+  .themeopt .tick { margin-left: auto; color: var(--accent-light); font-size: 0.8rem; visibility: hidden; }
+  .themeopt[aria-checked="true"] .tick { visibility: visible; }
+  /* input boxes: clearly visible, and lit when hovered or typed in */
+  input[type="text"], input[type="number"], select { background: color-mix(in srgb, var(--bg-input) 70%, var(--text) 8%); border: 1px solid var(--border-strong);
+    border-radius: 9px; transition: border-color .15s, box-shadow .15s, background-color .15s; }
+  input[type="text"]:hover, input[type="number"]:hover { border-color: rgba(var(--accent-rgb), .7); }
+  input[type="text"]:focus, input[type="number"]:focus { outline: none; border-color: var(--accent); background: color-mix(in srgb, var(--bg-input) 55%, var(--text) 12%);
+    box-shadow: 0 0 0 3px rgba(var(--accent-rgb), .28); caret-color: var(--accent-light); }
+  input:disabled { opacity: .55; }
+  .numerr { display: block; margin-top: 0.25rem; font-size: 0.74rem; color: #fca5a5; }
+  .numerr + .numerr { display: none; }
+  .tecomplete { position: fixed; left: 50%; top: 50%; z-index: 200; transform: translate(-50%, -50%); display: flex; align-items: center; gap: 1rem;
+    padding: 1.1rem 1.8rem 1.1rem 1.2rem; border-radius: 99px; color: #1f2937; background: var(--bg-card); border: 1px solid rgba(var(--accent-rgb), .55);
+    box-shadow: 0 14px 40px rgba(0,0,0,.55), 0 0 0 4px rgba(var(--accent-rgb), .12); cursor: pointer; animation: tePop .5s cubic-bezier(.2,1.4,.4,1) both; }
+  .tecomplete.out { animation: teOut .35s ease forwards; }
+  .tecomplete .ring { width: 2.3rem; height: 2.3rem; border-radius: 50%; background: rgba(var(--accent-rgb), .18); display: grid; place-items: center; }
+  .tecomplete svg { width: 1.4rem; height: 1.4rem; }
+  .tecomplete path { stroke: var(--accent-light); stroke-width: 3; fill: none; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 30; stroke-dashoffset: 30; animation: teTick .5s .25s ease forwards; }
+  .tecomplete b { display: block; font-size: 1.15rem; }
+  .tecomplete small { color: var(--text-muted); font-size: 0.78rem; }
+  @keyframes tePop { from { opacity: 0; transform: translate(-50%, -42%) scale(.85); } to { opacity: 1; transform: translate(-50%, -50%) scale(1); } }
+  @keyframes teOut { to { opacity: 0; transform: translate(-50%, -56%) scale(.95); } }
+  @keyframes teTick { to { stroke-dashoffset: 0; } }
+  @media (prefers-reduced-motion: reduce) { .tecomplete, .tecomplete path { animation: none; stroke-dashoffset: 0; } }
   * { box-sizing: border-box; margin: 0; padding: 0; }
   html { scroll-padding-top: 12px; }
   body { background: var(--bg-app); color: var(--text); font-family: var(--font); font-size: 14.5px; line-height: 1.5;
@@ -56,7 +107,7 @@
                    color: var(--text); font-weight: 600; font-size: 0.82rem; cursor: pointer; transition: border-color .15s, background .15s; }
   .template-card img { width: 44px; height: 44px; object-fit: contain; border-radius: 6px; background: #fff; padding: 3px; }
   .template-card:hover { border-color: var(--accent-light); }
-  .template-card.active { border-color: var(--accent); background: rgba(99,102,241,.12); }
+  .template-card.active { border-color: var(--accent); background: rgba(var(--accent-rgb),.12); }
   .file-name { color: var(--text-muted); font-size: 0.8rem; }
 
   label { display: block; font-size: 0.78rem; font-weight: 600; color: var(--text-muted); margin-bottom: 0.3rem; }
@@ -70,7 +121,7 @@
   .mode-btn { flex: 1; padding: 0.45rem 0.6rem; border: 0; border-radius: 6px; background: transparent; color: var(--text-muted); font-weight: 600; cursor: pointer; }
   .mode-btn:hover { color: var(--text); }
   .mode-btn.active { background: var(--accent); color: #fff; }
-  .derived { font-size: 0.82rem; padding: 0.55rem 0.7rem; border-radius: 8px; background: rgba(99,102,241,.1); border: 1px solid rgba(99,102,241,.25); }
+  .derived { font-size: 0.82rem; padding: 0.55rem 0.7rem; border-radius: 8px; background: rgba(var(--accent-rgb),.1); border: 1px solid rgba(var(--accent-rgb),.25); }
   .derived.bad { background: rgba(239,68,68,.08); border-color: rgba(239,68,68,.35); color: #fca5a5; }
   .derived.warn { background: rgba(245,158,11,.08); border-color: rgba(245,158,11,.35); color: #fcd34d; }
   .derived.empty-note { background: transparent; border-color: var(--border); color: var(--text-muted); }
@@ -88,7 +139,7 @@
   .drop i { font-size: 1.6rem; color: var(--accent-light); }
   .drop strong { font-size: 1rem; color: var(--text); font-weight: 600; }
   .drop span { color: var(--text-muted); font-size: 0.8rem; }
-  .drop:hover, .drop.over { border-color: var(--accent); background: rgba(99,102,241,.08); }
+  .drop:hover, .drop.over { border-color: var(--accent); background: rgba(var(--accent-rgb),.08); }
   .drop.off { opacity: .5; cursor: not-allowed; }
   .drop input { position: absolute; width: 1px; height: 1px; opacity: 0; }
 
@@ -98,7 +149,7 @@
   #list { display: flex; flex-direction: column; gap: 0.75rem; }
   .paper { padding: 1rem 1.1rem; gap: 0; background: var(--bg-input); box-shadow: none; }
   .ptop { display: flex; gap: 0.75rem; align-items: flex-start; }
-  .num { flex: none; min-width: 3rem; text-align: center; background: rgba(99,102,241,.14); color: var(--accent-light); border-radius: 8px;
+  .num { flex: none; min-width: 3rem; text-align: center; background: rgba(var(--accent-rgb),.14); color: var(--accent-light); border-radius: 8px;
          padding: 0.25rem 0.4rem; font-weight: 700; font-size: 0.8rem; }
   .pmain { flex: 1; min-width: 0; }
   .ptitle { font-weight: 600; overflow-wrap: anywhere; }
@@ -107,7 +158,7 @@
   .chip.ok { color: var(--success); background: rgba(16,185,129,.1); border-color: rgba(16,185,129,.3); }
   .chip.warn { color: #fcd34d; background: rgba(245,158,11,.1); border-color: rgba(245,158,11,.3); }
   .chip.err { color: #fca5a5; background: rgba(239,68,68,.1); border-color: rgba(239,68,68,.3); }
-  .chip.work { color: var(--accent-light); background: rgba(99,102,241,.12); border-color: rgba(99,102,241,.3); }
+  .chip.work { color: var(--accent-light); background: rgba(var(--accent-rgb),.12); border-color: rgba(var(--accent-rgb),.3); }
   .prow { display: flex; flex-wrap: wrap; gap: 0.6rem 0.9rem; align-items: flex-end; margin-top: 0.75rem; }
   .prow .fld { min-width: 0; }
   .prow .doi { flex: 1 1 300px; }
@@ -145,8 +196,8 @@
   .tab { background: transparent; border: 0; border-bottom: 2px solid transparent; color: var(--text-muted); font: inherit; font-weight: 600;
          font-size: 0.95rem; padding: 0.6rem 1.1rem; cursor: pointer; display: inline-flex; align-items: center; gap: 0.5rem; margin-bottom: -1px; }
   .tab:hover { color: var(--text); }
-  .tab.active { color: var(--text); border-bottom-color: var(--primary, #6366f1); }
-  .tab:focus-visible { outline: 2px solid var(--primary, #6366f1); outline-offset: -2px; border-radius: 6px; }
+  .tab.active { color: var(--text); border-bottom-color: var(--accent); }
+  .tab:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: 6px; }
   .tab .count { font-size: 0.72rem; padding: 0.05rem 0.45rem; border-radius: 99px; border: 1px solid var(--border); color: var(--text-muted); }
   #viewCerts { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 1.25rem; align-items: start; }
   #viewCerts[hidden] { display: none; }
@@ -158,29 +209,29 @@
   .cprev .cppages img { width: 100%; height: auto; display: block; border-radius: 8px; border: 1px solid var(--border); background: #fff; }
   .cprev .cpnote { text-align: center; color: var(--text-muted); padding: 2.5rem 0.5rem; }
   .certpaper { cursor: pointer; border: 1px solid transparent; }
-  .certpaper.sel { border-color: var(--primary, #6366f1); }
+  .certpaper.sel { border-color: var(--accent); }
   .download-options { display: flex; gap: 0.6rem; flex-wrap: wrap; }
   .download-option-btn { flex: 1 1 11rem; min-width: 0; display: flex; align-items: center; gap: 0.75rem; padding: 0.75rem 0.9rem; border: 2px solid var(--border);
     border-radius: 8px; background-color: rgba(255, 255, 255, 0.01); color: var(--text); font-family: inherit; text-align: left; cursor: pointer; transition: all 0.2s ease; }
-  .download-option-btn i { flex-shrink: 0; font-size: 1.2rem; width: 1.5rem; text-align: center; color: #a5b4fc; }
+  .download-option-btn i { flex-shrink: 0; font-size: 1.2rem; width: 1.5rem; text-align: center; color: var(--accent-soft); }
   .download-option-text { display: flex; flex-direction: column; gap: 0.15rem; min-width: 0; }
   .download-option-title { font-size: 0.85rem; font-weight: 600; }
   .download-option-subtitle { font-size: 0.72rem; color: var(--text-muted); line-height: 1.3; }
-  .download-option-btn:hover:not(:disabled) { border-color: var(--primary, #6366f1); background-color: rgba(99, 102, 241, 0.06); }
-  .download-option-btn:focus-visible { outline: 2px solid var(--primary, #6366f1); outline-offset: 2px; }
+  .download-option-btn:hover:not(:disabled) { border-color: var(--accent); background-color: rgba(var(--accent-rgb), 0.06); }
+  .download-option-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   .download-option-btn:disabled { opacity: 0.4; cursor: not-allowed; }
   .preview-table-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: 6px; }
   .preview-table { width: 100%; border-collapse: collapse; font-size: 0.78rem; }
   .preview-table th, .preview-table td { padding: 0.5rem 0.65rem; text-align: left; border-bottom: 1px solid var(--border); white-space: nowrap; max-width: 220px; overflow: hidden; text-overflow: ellipsis; }
-  .preview-table thead th { background-color: var(--bg-card); color: var(--text-muted); font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; font-size: 0.68rem; }
+  .preview-table thead th { background-color: var(--bg-card); color: var(--text-muted); font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; font-size: 0.72rem; }
   .preview-table tbody tr:last-child td { border-bottom: none; }
   .preview-table tbody tr:hover { background-color: rgba(255, 255, 255, 0.02); }
   .preview-table td.cell-empty { color: var(--danger); font-style: italic; }
-  .preview-pub-info { display: block; margin-top: 0.45rem; font-size: 0.75rem; font-family: monospace; color: #a5b4fc; }
+  .preview-pub-info { display: block; margin-top: 0.45rem; font-size: 0.75rem; font-family: monospace; color: var(--accent-soft); }
   .parse-warning { font-size: 0.8rem; color: #fcd34d; margin-top: 0.4rem; }
   .log-card { margin-top: 1.25rem; }
   .log-card .card-header .sp { margin-left: auto; }
-  .logs { background-color: #050507; border: 1px solid var(--border); border-radius: 6px; padding: 0.75rem; height: 150px; overflow-y: auto;
+  .logs { background-color: var(--bg-deep); border: 1px solid var(--border); border-radius: 6px; padding: 0.75rem; height: 150px; overflow-y: auto;
           font-family: ui-monospace, Consolas, monospace; font-size: 0.75rem; display: flex; flex-direction: column; gap: 0.35rem; }
   .log-entry { display: flex; gap: 0.5rem; align-items: flex-start; line-height: 1.4; }
   .log-entry i { margin-top: 0.15rem; flex-shrink: 0; }
@@ -188,10 +239,10 @@
   .log-entry span { overflow-wrap: anywhere; }
   .log-entry.system { color: var(--text-muted); }
   .log-entry.success { color: #34d399; }
-  .log-entry.info { color: #a5b4fc; }
+  .log-entry.info { color: var(--accent-soft); }
   .log-entry.error { color: #fca5a5; }
   .certpaper .certs { border-top: 0; margin-top: 0.6rem; padding-top: 0; }
-  .certhead { display: flex; gap: 0.6rem; align-items: center; flex-wrap: wrap; }
+  .certhead { display: flex; gap: 0.6rem; align-items: center; flex-wrap: wrap; justify-content: flex-end; }
   .certgrid { display: grid; grid-template-columns: minmax(120px, auto) 1fr; gap: 0.4rem 0.9rem; margin-top: 0.5rem; align-items: center; font-size: 0.85rem; }
   .certgrid .links { display: flex; gap: 0.4rem; flex-wrap: wrap; }
   .certsub { margin: 0.6rem 0 0.15rem; font-size: 0.72rem; color: var(--text-muted); text-transform: uppercase; letter-spacing: .05em; }
@@ -206,6 +257,7 @@
   .mhead h3 { font-size: 0.95rem; margin-right: auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .mbody { display: grid; grid-template-columns: 1fr 300px; height: calc(100% - 53px); }
   @media (max-width: 800px) { .mbody { grid-template-columns: 1fr; } .mflags { display: none; } }
+  .mbody:has(#mFlags[hidden]) { grid-template-columns: 1fr; }
   .mpages { overflow: auto; padding: 0.9rem; background: var(--bg-app); text-align: center; }
   .mpages img { max-width: 100%; box-shadow: 0 2px 12px rgba(0,0,0,.5); margin-bottom: 0.9rem; background: #fff; }
   .mflags { overflow: auto; padding: 0.9rem; border-left: 1px solid var(--border); font-size: 0.85rem; }
@@ -226,35 +278,69 @@
   .btn:disabled { opacity: .45; cursor: not-allowed; }
   .cprev { max-height: none; }
   .cprev .cppages { display: block; width: 100%; aspect-ratio: var(--ar, 1.414); max-height: calc(100vh - 8.5rem); min-height: 0; padding: 0; gap: 0;
-    overflow-y: auto; overflow-x: hidden; scroll-snap-type: y mandatory; overscroll-behavior: contain; border: 1px solid var(--border); border-radius: 8px; background: #050507; }
+    overflow-y: auto; overflow-x: hidden; scroll-snap-type: y mandatory; overscroll-behavior: contain; border: 1px solid var(--border); border-radius: 8px; background: var(--bg-deep); }
   .cprev .cppage { height: 100%; width: 100%; display: flex; align-items: center; justify-content: center; scroll-snap-align: start; scroll-snap-stop: always; overflow: hidden; }
   .cprev .cppages .cppage img { width: auto; height: auto; max-width: 100%; max-height: 100%; object-fit: contain; border: 0; border-radius: 0; display: block; }
   .cprev .cpnote { height: 100%; display: flex; align-items: center; justify-content: center; padding: 0.5rem; }
   .barpage { width: 6.5rem; padding: 0.35rem 0.5rem; }
-  .linkbtn { background: rgba(255,255,255,.06); border-color: #3b3b4a; font-weight: 500; box-shadow: 0 1px 0 rgba(255,255,255,.04) inset; }
-  .linkbtn:hover:not(:disabled) { background: rgba(99,102,241,.14); border-color: var(--accent); color: #fff; }
+  .linkbtn { background: rgba(255,255,255,.06); border-color: var(--border-strong); font-weight: 500; box-shadow: 0 1px 0 rgba(255,255,255,.04) inset; }
+  .linkbtn:hover:not(:disabled) { background: rgba(var(--accent-rgb),.14); border-color: var(--accent); color: #fff; }
   .fields { grid-template-columns: repeat(6, minmax(0, 1fr)); }
   .fields > div { grid-column: span 2; }
   .fields > div.half { grid-column: span 3; }
   .pagebox { display: inline-flex; align-items: center; gap: 0.45rem; font-size: 0.8rem; font-weight: 600; color: var(--text); margin: 0; white-space: nowrap; }
-  .barpage { width: 3.2rem; padding: 0.15rem 0.2rem; font-size: 0.8rem; text-align: center; }
+  .pagebox .barpage { width: 3.6rem; max-width: 3.6rem; flex: none; padding: 0.15rem 0.2rem; font-size: 0.8rem; text-align: center; }
   .happy { font-size: 1.05rem; font-weight: 800; letter-spacing: 0.26em; white-space: nowrap; color: transparent;
     background: linear-gradient(100deg, #b8860b 0%, #d4a017 30%, #ffd700 42%, #fff6b0 50%, #ffd700 58%, #d4a017 70%, #b8860b 100%); background-size: 250% 100%;
     -webkit-background-clip: text; background-clip: text; animation: happyShine 4s linear infinite;
     filter: drop-shadow(0 0 6px rgba(255, 200, 40, .35)); }
   @keyframes happyShine { from { background-position: 125% 0; } to { background-position: -125% 0; } }
   @media (prefers-reduced-motion: reduce) { .happy { animation: none; color: #ffd700; background: none; } }
+  /* the "TE completed" popup is light */
+  .tecomplete { background: #fffaf2; border: 2px solid var(--accent); box-shadow: 0 18px 50px rgba(0,0,0,.45), 0 0 0 6px rgba(var(--accent-rgb), .22); }
+  .tecomplete b { color: #111827; }
+  .tecomplete small { color: #4b5563; }
+  .tecomplete .ring { background: rgba(var(--accent-rgb), .2); }
+  .tecomplete path { stroke: var(--accent); }
+  .busybox { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 190; display: flex; align-items: center; gap: 0.85rem; pointer-events: none;
+    padding: 0.95rem 1.4rem; border-radius: 14px; background: var(--bg-card); border: 1px solid rgba(var(--accent-rgb), .6); box-shadow: 0 14px 40px rgba(0,0,0,.6); white-space: nowrap; max-width: 94vw; }
+  .spin { flex: none; width: 1.6rem; height: 1.6rem; border-radius: 50%; border: 3px solid rgba(var(--accent-rgb), .25); border-top-color: var(--accent-light); animation: spin .8s linear infinite; }
+  .chip.work::before { content: ""; display: inline-block; width: 0.65rem; height: 0.65rem; margin-right: 0.4rem; vertical-align: -1px; border-radius: 50%; border: 2px solid currentColor; border-top-color: transparent; animation: spin .8s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  @media (prefers-reduced-motion: reduce) { .spin, .chip.work::before { animation-duration: 2.4s; } }
+  .pmeta { font-size: 0.78rem; color: var(--accent-soft); margin-top: 0.1rem; }
+  .notes-card textarea { width: 100%; resize: vertical; min-height: 5.5rem; padding: 0.55rem 0.7rem; border-radius: 9px; color: var(--text); font: 0.85rem/1.5 Consolas, monospace;
+    background: color-mix(in srgb, var(--bg-input) 70%, var(--text) 8%); border: 1px solid var(--border-strong); }
+  .notes-card textarea:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px rgba(var(--accent-rgb), .28); }
+  /* every popup: the same light background, with the AWS mark */
+  .busybox, .toast { background: #fffaf2; color: #111827; border: 2px solid var(--accent); }
+  .busybox { box-shadow: 0 18px 50px rgba(0,0,0,.45), 0 0 0 6px rgba(var(--accent-rgb), .22); white-space: normal; }
+  .busybox b { color: #111827; }
+  .busybox .spin { border-color: rgba(var(--accent-rgb), .25); border-top-color: var(--accent); }
+  .toast { display: flex; align-items: center; gap: 0.6rem; font-weight: 500; }
+  .toast.bad { border-color: var(--danger); color: #b91c1c; }
+  .awsbadge { display: inline-block; flex: none; font-size: 0.7rem; font-weight: 800; letter-spacing: .08em; line-height: 1; padding: 0.28rem 0.45rem; border-radius: 6px;
+    background: var(--accent); color: #fff; vertical-align: 2px; }
+  .tecomplete .awsbadge { margin-right: 0.5rem; }
 </style>
 </head>
 <body>
 <div class="container">
   <header class="header">
     <div class="logo">
-      <svg viewBox="0 0 32 32" role="img" aria-label="Arman" xmlns="http://www.w3.org/2000/svg"><defs><linearGradient id="ah" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#6366f1"/><stop offset="1" stop-color="#a855f7"/></linearGradient></defs><rect width="32" height="32" rx="9" fill="url(#ah)"/><path fill="#fff" fill-rule="evenodd" stroke="#fff" stroke-width="1.2" stroke-linejoin="round" d="M16 6.4L25.7 25.6H21.5L19.9 22.3H12.1L10.5 25.6H6.3ZM16 13.7L13.9 18.3H18.1Z"/></svg>
-      <h1>Arman - Workspace</h1>
-      <span class="ver" id="appVersion"></span>
+      <svg viewBox="0 0 32 32" role="img" aria-label="Arman" xmlns="http://www.w3.org/2000/svg"><defs><linearGradient id="ah" x1="0" y1="0" x2="1" y2="1"><stop offset="0" style="stop-color:var(--accent)"/><stop offset="1" style="stop-color:var(--logo-b)"/></linearGradient></defs><rect width="32" height="32" rx="9" fill="url(#ah)"/><path fill="#fff" fill-rule="evenodd" stroke="#fff" stroke-width="1.2" stroke-linejoin="round" d="M16 6.4L25.7 25.6H21.5L19.9 22.3H12.1L10.5 25.6H6.3ZM16 13.7L13.9 18.3H18.1Z"/></svg>
+      <h1>AWS - Arman Workspace</h1>
+      <span class="ver" id="appVersion">(v1.0)</span>
     </div>
     <span class="happy" aria-hidden="true">HAPPY WORKSPACE</span>
+    <div class="themewrap">
+      <button class="themebtn" id="themeBtn" type="button" aria-haspopup="true" aria-expanded="false" aria-controls="themeMenu" aria-label="Colour theme" title="Colour theme">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4.2" fill="currentColor" fill-opacity=".25"/><path d="M12 2.5v2.6M12 18.9v2.6M2.5 12h2.6M18.9 12h2.6M5.3 5.3l1.9 1.9M16.8 16.8l1.9 1.9M18.7 5.3l-1.9 1.9M7.2 16.8l-1.9 1.9"/></svg>
+      </button>
+      <div class="thememenu" id="themeMenu" role="radiogroup" aria-label="Colour theme" hidden>
+        <div class="ttl">Theme</div>
+      </div>
+    </div>
     <div class="issuebar" hidden>
       <select id="batchSel" aria-label="Issue"></select>
       <button class="btn ghost small" id="newBatch" type="button"><i class="fa-solid fa-plus"></i> New issue</button>
@@ -285,13 +371,17 @@
           <input type="text" id="s_first_doi" name="first_doi" aria-label="DOI of the first paper in this issue" placeholder="DOI, e.g. 10.17148/IJARCCE.2026.15817">
         </div>
         <div id="manualFields" class="fields" hidden>
-          <div><label for="s_volume">Volume</label><input type="number" min="1" id="s_volume" name="volume" placeholder="15"></div>
-          <div><label for="s_issue">Issue</label><input type="number" min="1" max="12" id="s_issue" name="issue" placeholder="8"></div>
-          <div><label for="s_year">Year</label><input type="number" min="2000" max="2100" id="s_year" name="year" placeholder="2026"></div>
-          <div class="half"><label for="s_first_paper">File no.</label><input type="number" min="1" id="s_first_paper" name="first_paper" placeholder="17"></div>
+          <div><label for="s_volume">Volume</label><input type="text" inputmode="numeric" autocomplete="off" maxlength="3" data-num id="s_volume" name="volume"></div>
+          <div><label for="s_issue">Issue</label><input type="text" inputmode="numeric" autocomplete="off" maxlength="2" data-num id="s_issue" name="issue"></div>
+          <div><label for="s_year">Year</label><input type="text" inputmode="numeric" autocomplete="off" maxlength="4" data-num id="s_year" name="year"></div>
+          <div class="half"><label for="s_first_paper">File no.</label><input type="text" inputmode="numeric" autocomplete="off" maxlength="4" data-num id="s_first_paper" name="first_paper"></div>
         </div>
         <div class="derived empty-note" id="derived" aria-live="polite" hidden></div>
-        <div id="pageWrap" class="half"><label for="s_first_page">Page no.</label><input type="number" min="1" id="s_first_page" name="first_page" placeholder="1"></div>
+        <div id="pageWrap" class="half"><label for="s_first_page">Page no.</label><input type="text" inputmode="numeric" autocomplete="off" maxlength="5" data-num id="s_first_page" name="first_page"></div>
+      </div>
+      <div class="card notes-card">
+        <div class="card-header"><i class="fa-solid fa-note-sticky"></i><h2>Notes</h2></div>
+        <textarea id="notes" rows="4" aria-label="Notes: store DOIs here" placeholder="Store DOIs here…" spellcheck="false"></textarea>
       </div>
     </form>
 
@@ -300,8 +390,8 @@
         <div class="card-header"><i class="fa-solid fa-cloud-arrow-up"></i><h2>3. Upload Manuscript</h2></div>
         <label class="drop" id="drop" for="files" tabindex="0">
           <i class="fa-solid fa-file-word"></i>
-          <strong>Drop the students' files here, or click to choose</strong>
-          <span id="dropHint">Word files (.docx, .doc). You can add several at once.</span>
+          <strong>Drop here or Click to Choose</strong>
+          <span id="dropHint" hidden></span>
           <input type="file" id="files" accept=".docx,.doc,.rtf,.odt" multiple>
         </label>
       </div>
@@ -311,7 +401,7 @@
         <div class="bar" id="bar" hidden>
           <span class="stats" id="stats"></span>
           <label class="pagebox" for="barPage" title="Change the first page number; the papers are renumbered"><i class="fa-solid fa-pen"></i> Edit page#
-            <input type="text" inputmode="numeric" maxlength="4" id="barPage" class="barpage" aria-label="First page number of the issue"></label>
+            <input type="text" inputmode="numeric" maxlength="4" id="barPage" class="barpage" data-num aria-label="First page number of the issue"></label>
           <button class="btn ghost small" id="redoAll" type="button"><i class="fa-solid fa-rotate"></i> Re-format all</button>
         </div>
         <div id="list"></div>
@@ -323,7 +413,8 @@
   <main id="viewCerts" role="tabpanel" aria-labelledby="tabCerts" hidden>
     <div class="card">
       <div class="card-header"><i class="fa-solid fa-award"></i><h2>Certificates</h2><span style="margin-left:auto"></span>
-        <button class="btn small dl-all" type="button" title="Every paper (Word + PDF) and every certificate (Word + PDF, one per author)"><i class="fa-solid fa-download"></i> Download all</button></div>
+        <button class="btn ghost small" type="button" onclick="nextTE()" title="Clear everything and start the next one"><i class="fa-solid fa-forward"></i> Next TE</button>
+        <button class="btn small dl-all" type="button" title="Each paper (Word) with every author's certificate (Word)"><i class="fa-solid fa-download"></i> Download all</button></div>
       <div id="certList"></div>
       <div class="empty" id="certEmpty">No certificates yet. Upload papers in the Papers tab first.</div>
     </div>
@@ -388,16 +479,15 @@ function logChanges(d) {
   d.papers.forEach(p => {
     const done = p.status === "done" && p.pages != null, c = p.certs;
     now[p.id] = { name: p.name, stage: done ? "done" : (p.status === "error" ? "error" : (p.stage || p.status)),
-                  cert: c ? c.status : "", key: done ? p.pages + "/" + p.flags.length : "" };
+                  cert: c ? c.status : "", key: done ? String(p.pages) : "" };
   });
   if (logSeen && logBatch === cur) {
     d.papers.forEach(p => {
       const a = logSeen[p.id], b = now[p.id], n = "“" + p.name + "”";
       if (!a) log("Added " + n + ".", "info");
       if (!a || a.stage !== b.stage || (b.stage === "done" && a.key !== b.key)) {
-        if (b.stage === "done") log(n + " formatted: " + p.pages + " page" + (p.pages === 1 ? "" : "s") + " (" + p.start + "–" + p.end + "), "
-          + (p.flags.length ? p.flags.length + " item" + (p.flags.length === 1 ? "" : "s") + " to check." : "nothing to check."), "success");
-        else if (b.stage === "error") log(n + ": " + (p.error || "could not be formatted."), "error");
+        if (b.stage === "done") log(n + " formatted: " + p.pages + " page" + (p.pages === 1 ? "" : "s") + " (" + p.start + "–" + p.end + ").", "success");
+        else if (b.stage === "error") log(n + " could not be formatted. Check the file, or save it as .docx from Word, and add it again.", "system");   // plain note: no technical details, no red
         else if (b.stage) log(n + ": " + b.stage, "system");
       }
       if (b.stage === "done" && (!a || a.cert !== b.cert)) {
@@ -412,7 +502,7 @@ function logChanges(d) {
 }
 function toast(msg, bad) {
   log(msg, bad ? "error" : "info");
-  const t = h("div", { class: "toast" + (bad ? " bad" : "") }, msg);
+  const t = h("div", { class: "toast" + (bad ? " bad" : "") }, h("span", { class: "awsbadge" }, "AWS"), h("span", {}, msg));
   $("toast").append(t);
   setTimeout(() => t.remove(), bad ? 7000 : 3500);
 }
@@ -473,11 +563,56 @@ $("delBatch").addEventListener("click", async () => {
 const SET_KEYS = ["journal", "first_doi", "volume", "issue", "year", "first_paper", "first_page"];
 let MONTHS = [];
 let setMode = "with";
+// the cursor lands where the next thing has to be typed
+function focusFirst() { const el = $(setMode === "with" ? "s_first_doi" : "s_volume"); if (el && !el.disabled) { el.focus(); } }
+const NEXT_FIELD = { s_volume: "s_issue", s_issue: "s_year", s_year: "s_first_paper", s_first_paper: "s_first_page" };
+function goNext(el) { const n = $(NEXT_FIELD[el.id]); if (n) { n.focus(); n.select && n.select(); } }
+function numbersOnly(el) {
+  const v = el.value, c = v.replace(/\D/g, "");
+  if (c === v) return;
+  el.value = c;
+  el.classList.add("invalid");
+  let e = el.parentNode.querySelector(".numerr");
+  if (!e) { e = document.createElement("small"); e.className = "numerr"; e.setAttribute("role", "alert"); el.after(e); }
+  e.textContent = "Numbers only, please.";
+  clearTimeout(el._errT);
+  el._errT = setTimeout(() => { el.classList.remove("invalid"); const x = el.parentNode.querySelector(".numerr"); if (x) x.remove(); }, 2200);
+}
+function advanceWhenDone(el) {
+  clearTimeout(el._advT);
+  const v = el.value;
+  if (!NEXT_FIELD[el.id] || !v) return;
+  const full = (el.id === "s_year" && v.length === 4) || (el.id === "s_issue" && (v.length === 2 || +v >= 2)) || (el.id === "s_volume" && v.length === 3);
+  if (full) { goNext(el); return; }
+  el._advT = setTimeout(() => { if (document.activeElement === el && el.value) goNext(el); }, 1300);   // a pause means that number is finished
+}
+document.addEventListener("input", (e) => {
+  const el = e.target;
+  if (el.matches && el.matches("input[data-num]")) { numbersOnly(el); if (el.closest("#manualFields")) advanceWhenDone(el); }
+  if (el.id === "s_first_doi") { clearTimeout(el._advT); el._advT = setTimeout(doiAdvance, 3000); }
+}, true);
+document.addEventListener("keydown", (e) => {
+  if (e.key !== "Enter") return;
+  const el = e.target;
+  if (el.id === "s_first_doi") { e.preventDefault(); doiAdvance(true); }
+  else if (NEXT_FIELD[el.id] && el.closest("#manualFields")) { e.preventDefault(); goNext(el); }
+  else if (el.id === "s_first_page") { e.preventDefault(); el.blur(); }
+});
+async function doiAdvance(force) {
+  const el = $("s_first_doi");
+  if (document.activeElement !== el || !el.value.trim()) return;
+  const ok = await showDerived();
+  if (ok && (force || /\d{5,}\s*$/.test(el.value.trim()))) { const pg = $("s_first_page"); pg.focus(); pg.select(); }
+}
 function applyMode() {
   document.querySelectorAll("#modeToggle .mode-btn").forEach(b => b.classList.toggle("active", b.dataset.mode === setMode));
   $("doiFields").hidden = setMode !== "with";
   $("manualFields").hidden = setMode !== "without";
-  if (setMode === "without") $("manualFields").append($("pageWrap")); else $("derived").after($("pageWrap"));
+  // Move the page box only when it is in the wrong place: moving a box takes the cursor out of it, which
+  // happened while a page number was being typed (the details save themselves and call this).
+  const pw = $("pageWrap"), mf = $("manualFields");
+  if (setMode === "without") { if (pw.parentNode !== mf || pw !== mf.lastElementChild) mf.append(pw); }
+  else if (pw.previousElementSibling !== $("derived")) $("derived").after(pw);
 }
 let parseSeq = 0;
 const doiCache = {};
@@ -519,7 +654,9 @@ function renderJournals() {
   $("journalGrid").replaceChildren(...Object.entries(JOURNALS).map(([key, name]) =>
     h("button", { type: "button", class: "template-card", "data-key": key, "aria-pressed": "false", onclick: () => {
       $("s_journal").value = key; markJournal();
+      if (window.setTheme) setTheme(key);
       $("settings").dispatchEvent(new Event("input", { bubbles: true }));
+      focusFirst();
     } }, h("img", { src: LOGOS[key], alt: "" }), h("span", {}, name))));
 }
 // The details save themselves as soon as they are complete.  `formTouched` is true while the form holds
@@ -529,10 +666,16 @@ function savedMode(s) { return s.mode === "with" ? "with" : (s.mode === "without
 function modeKeys() { return setMode === "with" ? ["journal", "first_doi", "first_page"] : ["journal", "volume", "issue", "year", "first_paper", "first_page"]; }
 function fillSettings(s) {
   if (formTouched) { markJournal(); return; }             // don't overwrite what is being typed
+  const ae = document.activeElement;
+  const sel = ae && ae.tagName === "INPUT" && ae.type === "text" ? [ae.selectionStart, ae.selectionEnd] : null;
   SET_KEYS.forEach(k => { const el = $("s_" + k); if (document.activeElement !== el) el.value = s[k] || ""; });
   markJournal();
   setMode = savedMode(s);
   applyMode(); showDerived();
+  if (ae && ae !== document.body && document.activeElement !== ae && document.contains(ae)) {   // keep the cursor where it was
+    ae.focus();
+    if (sel) { try { ae.setSelectionRange(sel[0], sel[1]); } catch (e) {} }
+  }
 }
 function formSettings() {
   const o = { mode: setMode }; SET_KEYS.forEach(k => o[k] = $("s_" + k).value.trim());
@@ -546,7 +689,7 @@ function settingsDirty() {
 function canUpload() { return !!(data && data.ready && !formTouched); }
 function updateDrop() {
   drop.classList.toggle("off", !canUpload());
-  $("dropHint").textContent = canUpload() ? "Word files (.docx, .doc). You can add several at once." : "Fill in the issue details on the left first.";
+  $("dropHint").textContent = "";
 }
 async function autoSave() {
   clearTimeout(saveTimer);
@@ -566,14 +709,23 @@ async function autoSave() {
       + (header && r.papers.length ? " The papers are being formatted again." : ""), "success");
   } catch (ex) { toast(ex.message, true); updateDrop(); }
 }
-function formEdited() { formTouched = true; editSeq++; updateDrop(); clearTimeout(saveTimer); saveTimer = setTimeout(autoSave, 600); }
+function formEdited(e) {
+  const wait = e && e.target && e.target.id === "s_first_doi" ? 3000 : 600;   // a DOI is long: give 3 seconds to finish typing
+  formTouched = true; editSeq++; updateDrop(); clearTimeout(saveTimer); saveTimer = setTimeout(autoSave, wait);
+}
 document.querySelectorAll("#modeToggle .mode-btn").forEach(b => b.addEventListener("click", () => {
   if (b.dataset.mode === setMode) return;
   setMode = b.dataset.mode;
-  ["first_doi", "volume", "issue", "year", "first_paper", "first_page"].forEach(k => { $("s_" + k).value = ""; });   // a fresh start in the other mode
-  applyMode(); formEdited();
+  ["first_doi", "volume", "issue", "year", "first_paper"].forEach(k => { $("s_" + k).value = ""; });   // a fresh start in the other mode; the page number stays
+  applyMode(); formEdited(); focusFirst();
 }));
 $("settings").addEventListener("input", formEdited);
+// notes (DOIs): kept in this browser, also after a reload or "Next TE"; typing here does not touch the issue details
+(function () {
+  const box = $("notes");
+  try { box.value = localStorage.getItem("arman_notes") || ""; } catch (e) {}
+  box.addEventListener("input", e => { e.stopPropagation(); try { localStorage.setItem("arman_notes", box.value); } catch (x) {} });
+})();
 $("settings").addEventListener("submit", e => { e.preventDefault(); editSeq++; autoSave(); });
 
 /* ---------- upload ---------- */
@@ -599,8 +751,63 @@ drop.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") 
 drop.addEventListener("click", e => { if (!canUpload()) { e.preventDefault(); toast("Fill in the issue details first.", true); } });
 
 /* ---------- papers ---------- */
+let announcedKey = "", teBatch = "";                        // what the last "TE completed" message was for
+// the "TE completed" chime, made in the browser (no sound file); browsers allow sound only after a click or key press
+let audioCtx = null;
+function audioReady() {
+  try {
+    audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+    if (audioCtx.state === "suspended") audioCtx.resume();
+  } catch (e) {}
+  return audioCtx;
+}
+["pointerdown", "keydown", "drop"].forEach(ev => document.addEventListener(ev, audioReady, true));
+function chime() {
+  const a = audioReady();
+  if (!a) return;
+  [[523.25, 0], [659.25, 0.13], [783.99, 0.26], [1046.5, 0.39]].forEach(([freq, t]) => {
+    const o = a.createOscillator(), g = a.createGain(), at = a.currentTime + t;
+    o.type = "sine"; o.frequency.value = freq;
+    g.gain.setValueAtTime(0.0001, at); g.gain.exponentialRampToValueAtTime(0.2, at + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, at + 0.6);
+    o.connect(g); g.connect(a.destination); o.start(at); o.stop(at + 0.65);
+  });
+}
+// the centred card with the turning circle: while a TE is processed, and while files are downloaded
+const busyText = { te: "", dl: "" };
+let dlTimer = null;
+const awsBadge = () => h("span", { class: "awsbadge" }, "AWS");
+function busyPaint() {
+  let el = $("busybox");
+  const text = busyText.dl || busyText.te;
+  if (!text) { if (el) el.remove(); return; }
+  if (!el) { el = h("div", { id: "busybox", class: "busybox", role: "status", "aria-live": "polite" }, h("span", { class: "spin" }), awsBadge(), h("b", {}, "")); document.body.append(el); }
+  el.lastChild.textContent = text;
+}
+function dlBusy(text, ms) {
+  clearTimeout(dlTimer);
+  busyText.dl = text; busyPaint();
+  if (text && ms) dlTimer = setTimeout(() => { busyText.dl = ""; busyPaint(); }, ms);
+}
+function teDone(count) {
+  document.querySelectorAll(".tecomplete").forEach(x => x.remove());
+  chime();
+  const el = h("div", { class: "tecomplete", role: "status", title: "Click to close" },
+    h("span", { class: "ring" }), h("div", {}, h("b", {}, awsBadge(), "TE completed \uD83C\uDF89"), h("small", {}, count + " paper" + (count === 1 ? "" : "s") + " ready, certificates made")));
+  el.firstChild.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
+  const close = () => { el.classList.add("out"); setTimeout(() => el.remove(), 380); };
+  el.addEventListener("click", close);
+  document.body.append(el);
+  setTimeout(close, 5500);
+}
 function setData(d) {
   data = d;
+  const settled = !d.busy && d.papers.every(p => p.status !== "queued" && p.status !== "working");
+  const okp = d.papers.filter(p => p.status === "done" && p.certs && p.certs.status === "ok");
+  busyText.te = d.busy && d.papers.length ? "Processing TE… " + okp.length + " of " + d.papers.length + " ready" : "";
+  busyPaint();
+  const key = cur + "|" + okp.map(p => [p.id, p.doi, p.start, p.pages, p.certs.files.length].join(":")).join(",");
+  if (teBatch !== cur) { teBatch = cur; announcedKey = settled ? key : ""; }   // a batch just opened: what is already finished is not news
+  else if (settled && okp.length && key !== announcedKey) { announcedKey = key; teDone(okp.length); }   // finished: say so once per finished state
   try { logChanges(d); } catch (e) {}
   fillSettings(d.settings);
   updateDrop();
@@ -613,8 +820,12 @@ async function poll() {
 }
 function chip(p) {
   if (p.status === "error") return h("span", { class: "chip err" }, "Problem");
-  if (p.status === "done" && p.pages != null) return p.flags.length
-    ? h("span", { class: "chip warn" }, p.flags.length + " to check") : h("span", { class: "chip ok" }, "Clean");
+  if (p.status === "done" && p.pages != null) {
+    // only the serious cases are marked: a paper that came from a PDF, one with no authors or no title (no certificates), or certificates that failed
+    const bad = (p.flags || []).filter(f => /converted from a PDF|No author-name line|No title was identified/.test(f.message)).map(f => f.message);
+    if (p.certs && p.certs.status === "error") bad.push("The certificates could not be made: " + (p.certs.error || ""));
+    return bad.length ? h("span", { class: "chip warn", title: bad.join("\n") }, "Check") : h("span", { class: "chip ok" }, "Ready");
+  }
   return h("span", { class: "chip work" }, p.stage || (p.status === "queued" ? "Waiting…" : "Working…"));
 }
 async function patch(pid, body) {
@@ -649,7 +860,8 @@ function downloadMany(paths) {
     a.href = link(path); a.download = ""; a.style.display = "none";
     document.body.append(a); a.click(); setTimeout(() => a.remove(), 1000);
   }, i * 500));
-  toast("Downloading " + paths.length + " file" + (paths.length === 1 ? "" : "s") + "…");
+  const msg = "Downloading " + paths.length + " file" + (paths.length === 1 ? "" : "s") + "…";
+  log(msg, "info"); dlBusy(msg, paths.length * 500 + 1200);
 }
 function certPaths(p, entries) {
   const out = [];
@@ -662,6 +874,7 @@ function certPaths(p, entries) {
 async function previewCerts(p) {
   $("mTitle").textContent = "Certificates — " + (p.title || p.name);
   $("mPages").replaceChildren(h("div", { class: "loading" }, "Preparing the preview…"));
+  $("mFlags").hidden = false;
   $("mFlags").replaceChildren(h("h3", {}, "Certificates"),
     ...((p.cert_data && p.cert_data.authors) || []).map((a, i) => h("div", { class: "good", style: "margin-bottom:.4rem" }, (i + 1) + ". " + a.name, h("small", { style: "display:block;opacity:.8" }, a.designation))));
   modal.showModal();
@@ -745,7 +958,7 @@ function certBox(p) {
       if (certOpen.has(p.id)) certOpen.delete(p.id);
       else { certOpen.add(p.id); certDraft[p.id] = JSON.parse(JSON.stringify(p.cert_data || { title: p.title, authors: [] })); }
       lastKey = ""; renderPapers();
-    } }, certOpen.has(p.id) ? "Close" : "Check / edit names")));
+    } }, certOpen.has(p.id) ? "Close" : [h("i", { class: "fa-solid fa-pen" }), " Edit"])));
   if (c && c.status === "error") box.append(h("p", { class: "err-text" }, c.error));
   const warns = [...((c && c.warnings) || [])];
   if (warns.length) box.append(h("div", { class: "parse-warnings" }, warns.map(w => h("div", { class: "parse-warning" }, h("i", { class: "fa-solid fa-triangle-exclamation" }), " " + w))));
@@ -758,7 +971,7 @@ function certBox(p) {
       h("thead", {}, h("tr", {}, h("th", {}, "#"), h("th", {}, "Name"), h("th", {}, "Designation"), h("th", {}, "Paper Title"))),
       h("tbody", {}, cd.authors.length
         ? cd.authors.map((a, i) => h("tr", {}, h("td", {}, String(i + 1)), cell(a.name), cell(a.designation), cell(cd.title)))
-        : h("tr", {}, h("td", { colspan: "4", class: "cell-empty" }, "No authors were found. Use Check / edit names to add them."))))),
+        : h("tr", {}, h("td", { colspan: "4", class: "cell-empty" }, "No authors were found. Use Edit to add them."))))),
     h("span", { class: "preview-pub-info" }, [p.doi ? "DOI " + p.doi : null, "Vol " + (st.volume || "—"), "Issue " + (st.issue || "—"),
       (st.month || "—") + (st.year ? " " + st.year : "")].filter(Boolean).join("  ·  ")));
   // Download: the generator's three options; each gives Word and PDF
@@ -803,6 +1016,7 @@ function certForm(p) {
     } }, "Back to what was read from the paper") : null));
   return form;
 }
+const fileSize = (n) => n >= 1048576 ? (n / 1048576).toFixed(1) + " MB" : Math.max(1, Math.round(n / 1024)) + " KB";
 const selAct = {};               // the button last used on each paper: only that one is highlighted
 function card(p, i, n) {
   const on = k => selAct[p.id] === k ? " primary" : "";
@@ -816,7 +1030,7 @@ function card(p, i, n) {
   const doi = h("input", { type: "text", id: "doi_" + p.id, value: p.doi.replace(prefixNow(), ""),
     "aria-label": "DOI", disabled: !done,
     onchange: e => patch(p.id, { doi: e.target.value.trim() }) });
-  const start = h("input", { type: "number", min: "1", value: p.start != null ? p.start : "", "aria-label": "First page", disabled: !done,
+  const start = h("input", { type: "text", inputmode: "numeric", "data-num": "", maxlength: "5", value: p.start != null ? p.start : "", "aria-label": "First page", disabled: !done,
     onchange: e => patch(p.id, { start: e.target.value }) });
   const open = expanded.has(p.id);
   const c = h("article", { class: "card paper", "data-id": p.id },
@@ -824,7 +1038,8 @@ function card(p, i, n) {
       h("div", { class: "num" }, p.paper_no != null ? "#" + p.paper_no : "—"),
       h("div", { class: "pmain" },
         h("p", { class: "ptitle" }, p.title || p.name),
-        h("p", { class: "pfile" }, p.name)),
+        h("p", { class: "pfile" }, p.name),
+        done && p.start != null ? h("p", { class: "pmeta" }, "Pages " + p.start + "–" + p.end + (p.out_size ? "  ·  " + fileSize(p.out_size) : "")) : null),
       chip(p)),
     p.error ? h("p", { class: "err-text" }, p.error) : null,
     done && p.doi ? h("div", { class: "prow" },
@@ -836,7 +1051,9 @@ function card(p, i, n) {
       done ? h("button", { class: "linkbtn" + on("paper"), type: "button", title: "Download the paper as Word and PDF", "aria-label": "Download the paper as Word and PDF",
         onclick: e => { pick(e, "paper"); downloadMany(["/files/" + cur + "/" + p.id + "/docx", "/files/" + cur + "/" + p.id + "/pdf"]); } }, h("i", { class: "fa-solid fa-download" }), " Word + PDF") : null,
       done ? h("button", { class: "linkbtn" + on("certs"), type: "button", title: "Open this paper's certificates", onclick: e => { pick(e, "certs"); openCerts(p); } }, h("i", { class: "fa-solid fa-award" }), " Certificates") : null,
-      done ? h("a", { class: "linkbtn" + on("all"), href: link("/files/" + cur + "/" + p.id + "/bundle"), title: "Paper (Word and PDF), report and all certificates in one ZIP", onclick: e => pick(e, "all") }, "Download everything") : null,
+      done ? h("button", { class: "linkbtn" + on("all"), type: "button", title: "The paper and every author's certificate, each as Word and PDF, as separate files",
+        onclick: e => { pick(e, "all"); const base = "/files/" + cur + "/" + p.id + "/";
+          downloadMany([base + "docx", base + "pdf", ...certPaths(p, p.certs && p.certs.status === "ok" ? p.certs.files.filter(f => f.kind === "single") : [])]); } }, "Download all") : null,
       h("span", { class: "sp" }),
       h("button", { class: "linkbtn", type: "button", disabled: i === 0, "aria-label": "Move up", title: "Move up", onclick: () => act(p.id, "/move", jsonOpts("POST", { dir: "up" })) }, "↑"),
       h("button", { class: "linkbtn", type: "button", disabled: i === n - 1, "aria-label": "Move down", title: "Move down", onclick: () => act(p.id, "/move", jsonOpts("POST", { dir: "down" })) }, "↓"),
@@ -862,18 +1079,18 @@ function renderPapers() {
   $("cntCerts").textContent = done.filter(p => p.certs && p.certs.status === "ok").length;
   updateCertPreview();
   const pages = done.reduce((s, p) => s + p.pages, 0);
-  const flags = done.reduce((s, p) => s + p.flags.length, 0);
   const first = done.length ? done[0].start : null, last = done.length ? done[done.length - 1].end : null;
   $("stats").replaceChildren(h("span", {}, h("b", {}, ps.length), " paper" + (ps.length === 1 ? "" : "s"), " · ", h("b", {}, pages), " pages",
-    first != null ? [" (", h("b", {}, first + "–" + last), ")"] : ""));
+    first != null ? [" (", h("b", {}, first + "–" + last), ")"] : "",
+    done.some(p => p.out_size) ? [" · ", h("b", {}, fileSize(done.reduce((s, p) => s + (p.out_size || 0), 0)))] : ""));
   document.querySelectorAll(".dl-all").forEach(b => { b.disabled = !done.length; });
 }
 // Every paper as Word + PDF, and every author's certificate as Word + PDF.
 function downloadAll() {
   const paths = [];
   data.papers.filter(p => p.status === "done" && p.pages != null).forEach(p => {
-    paths.push("/files/" + cur + "/" + p.id + "/docx", "/files/" + cur + "/" + p.id + "/pdf");
-    if (p.certs && p.certs.status === "ok") paths.push(...certPaths(p, p.certs.files.filter(f => f.kind === "single")));
+    paths.push("/files/" + cur + "/" + p.id + "/docx");
+    if (p.certs && p.certs.status === "ok") p.certs.files.filter(f => f.kind === "single").forEach(e => paths.push("/files/" + cur + "/" + p.id + "/cert?name=" + encodeURIComponent(e.stem) + "&fmt=docx"));
   });
   if (!paths.length) { toast("Nothing to download yet.", true); return; }
   downloadMany(paths);
@@ -922,10 +1139,7 @@ modal.addEventListener("click", e => { if (e.target === modal) modal.close(); })
 async function preview(p) {
   $("mTitle").textContent = (p.title || p.name);
   $("mPages").replaceChildren(h("div", { class: "loading" }, "Preparing the preview with Word… this takes a few seconds."));
-  $("mFlags").replaceChildren(
-    h("h3", {}, p.flags.length ? "Needs your eye" : "All clear"),
-    ...(p.flags.length ? p.flags.map(f => h("div", { class: "flag" }, f.message + (f.more ? " (and " + f.more + " more)" : ""), f.near ? h("small", {}, "near: “" + f.near + "”") : null))
-                   : [h("div", { class: "good" }, "Nothing was flagged.")]));
+  $("mFlags").replaceChildren(); $("mFlags").hidden = true;      // the paper preview is the pages only
   modal.showModal();
   try {
     const r = await api(base() + "/papers/" + p.id + "/preview", { method: "POST" });
@@ -943,7 +1157,6 @@ async function preview(p) {
     renderJournals();
     if (!meta.health.word) log("Neither Microsoft Word nor LibreOffice was found on the server: page counts and PDFs are not possible.", "error");
     if (!meta.health.node) log("Node.js was not found on this computer: certificates cannot be made.", "error");
-    $("appVersion").textContent = "v" + meta.version;
     let mine = "";
     try { mine = sessionStorage.getItem("pf_cur") || ""; } catch (e) {}
     const init = await api("/api/init?keep=" + encodeURIComponent(mine));
@@ -952,6 +1165,45 @@ async function preview(p) {
 
     await openBatch(id);
   } catch (ex) { toast(ex.message, true); }
+})();
+</script>
+<script>
+/* colour themes: the neutral one on every load; choosing a journal (or the sun menu) changes it */
+(function () {
+  var THEMES = [
+    ["indigo", "Indigo", ["#0a0a0c", "#6366f1", "#a5b4fc"]],
+    ["ijarcce", "IJARCCE", ["#0f1a2e", "#c8742d", "#f6caa0"]],
+    ["ijireeice", "IJIREEICE", ["#101e31", "#3b86c9", "#a6d86d"]],
+    ["iarjset", "IARJSET", ["#0d1c1f", "#1b8f82", "#c88a2c"]],
+    ["imrjr", "IMRJR", ["#15152a", "#2f6fc0", "#c0304f"]]
+  ];
+  var btn = document.getElementById("themeBtn"), menu = document.getElementById("themeMenu");
+  var cur = "ijarcce";                     // every visit starts with the IJARCCE (CCE) theme, the journal that is chosen by default; choosing another journal changes it
+  function apply(id, remember) {
+    cur = id;
+    if (id === "indigo") document.documentElement.removeAttribute("data-theme"); else document.documentElement.setAttribute("data-theme", id);
+    menu.querySelectorAll(".themeopt").forEach(function (b) { b.setAttribute("aria-checked", String(b.dataset.id === id)); b.tabIndex = b.dataset.id === id ? 0 : -1; });
+  }
+  THEMES.forEach(function (t) {
+    var b = document.createElement("button");
+    b.type = "button"; b.className = "themeopt"; b.setAttribute("role", "radio"); b.dataset.id = t[0];
+    b.innerHTML = '<span class="dots">' + t[2].map(function (c) { return '<i style="background:' + c + '"></i>'; }).join("") + '</span><span>' + t[1] + '</span><span class="tick" aria-hidden="true">&#10003;</span>';
+    b.addEventListener("click", function () { apply(t[0], true); });
+    menu.appendChild(b);
+  });
+  function setOpen(open) { menu.hidden = !open; btn.setAttribute("aria-expanded", String(open)); if (open) { var c = menu.querySelector('[aria-checked="true"]'); if (c) c.focus(); } }
+  btn.addEventListener("click", function (e) { e.stopPropagation(); setOpen(menu.hidden); });
+  document.addEventListener("click", function (e) { if (!menu.hidden && !menu.contains(e.target)) setOpen(false); });
+  document.addEventListener("keydown", function (e) {
+    if (e.key === "Escape" && !menu.hidden) { setOpen(false); btn.focus(); }
+    if (!menu.hidden && (e.key === "ArrowDown" || e.key === "ArrowUp")) {
+      e.preventDefault();
+      var opts = [].slice.call(menu.querySelectorAll(".themeopt")), i = opts.indexOf(document.activeElement);
+      var n = opts[(i + (e.key === "ArrowDown" ? 1 : opts.length - 1)) % opts.length]; n.focus(); apply(n.dataset.id, true);
+    }
+  });
+  apply(THEMES.some(function (t) { return t[0] === cur; }) ? cur : "indigo", false);
+  window.setTheme = function (id) { if (THEMES.some(function (t) { return t[0] === id; })) apply(id, true); };
 })();
 </script>
 </body>

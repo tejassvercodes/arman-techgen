@@ -1,0 +1,83 @@
+{
+ "w": 595.4400024414062,
+ "h": 841.6799926757812,
+ "spans": [
+  {
+   "x": 343.99,
+   "x1": 537.98,
+   "y": 45.36,
+   "text": "ISSN Online 3108-026X, ISSN Print 3139-4833",
+   "size": 9.96,
+   "font": "TimesNewRomanPSMT",
+   "flags": 4,
+   "color": "000000",
+   "align": "left"
+  },
+  {
+   "x": 247.13,
+   "x1": 537.8,
+   "y": 58.56,
+   "text": "International Multidisciplinary Research Journal Reviews (IMRJR)",
+   "size": 9.96,
+   "font": "TimesNewRomanPS-BoldMT",
+   "flags": 20,
+   "color": "000000",
+   "align": "left"
+  },
+  {
+   "x": 439.66,
+   "x1": 537.97,
+   "y": 71.76,
+   "text": "A Peer-reviewed journal",
+   "size": 9.96,
+   "font": "TimesNewRomanPSMT",
+   "flags": 4,
+   "color": "000000",
+   "align": "left"
+  },
+  {
+   "x": 228.53,
+   "x1": 537.79,
+   "y": 85.1,
+   "text": "Volume {VOL}, Issue {ISSUE}, {MONTH} {YEAR}  |  DOI {DOI}",
+   "size": 9.96,
+   "font": "TimesNewRomanPSMT",
+   "flags": 4,
+   "color": "000000",
+   "align": "right"
+  },
+  {
+   "x": 64.46,
+   "x1": 147.1,
+   "y": 803.64,
+   "text": "Copyright to IMRJR",
+   "size": 9.96,
+   "font": "TimesNewRomanPSMT",
+   "flags": 4,
+   "color": "000000",
+   "align": "left"
+  },
+  {
+   "x": 294.91,
+   "x1": 334.53,
+   "y": 803.64,
+   "text": "imrjr.com",
+   "size": 9.96,
+   "font": "TimesNewRomanPSMT",
+   "flags": 4,
+   "color": "0563c1",
+   "align": "left"
+  },
+  {
+   "x": 499.66,
+   "x1": 531.04,
+   "y": 803.64,
+   "text": "Page | {PAGE}",
+   "size": 9.96,
+   "font": "TimesNewRomanPSMT",
+   "flags": 4,
+   "color": "000000",
+   "align": "center"
+  }
+ ]
+}

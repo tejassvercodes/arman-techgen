@@ -15,7 +15,11 @@ vercel --prod
 - Page counts are **estimated** (`py/pagecount.py`) instead of counted by Word. Each paper shows "Pages (estimate)";
   type Word's number there if it differs and every following paper is renumbered. Papers with floating pictures or
   text boxes are marked "check the page count".
-- No PDF of the paper and no PDF preview (save as PDF in Word). Paper preview is drawn by the browser.
+- The paper's PDF is **drawn by the browser** (`app/paperpdf.js`): the layout engine in `py/pagecount.py` places every line,
+  table cell and picture; the header and footer artwork is a one-page PDF per journal made once with Word (`pdf/<JOURNAL>.pdf`)
+  and their text is stamped on top (`pdf/<JOURNAL>.json`). It is very close to Word's own PDF but not identical (Times is
+  not embedded, a line break or a page break can differ, equations are approximate). Rebuild `pdf/` with
+  `python tools/make_pdf_assets.py` (needs Word) when a journal template changes. Paper preview is drawn by the browser.
 - `.docx` only (`.doc`, `.rtf`, `.odt` must be saved as .docx in Word first).
 - Broken tables/equations from PDF-converted papers are flagged, not rebuilt.
 - Certificate PDFs use the fonts installed on the visitor's computer (Windows with Office fonts: exact).

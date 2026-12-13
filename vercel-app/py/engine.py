@@ -34,7 +34,7 @@ def format_paper(job_json):
     """Format /work/in.docx into /work/out.docx; returns what the page shows about it."""
     job = json.loads(job_json)
     doi = job.get("doi") or ""
-    m = F.make_meta(job["volume"], job["issue"], job["month"], job["year"], doi=doi or None,
+    m = F.make_meta(job["volume"], job["issue"], job["month"], job["year"], doi=doi or None, paper=job.get("paper"),
                     start_page=job["start"], journal=job["journal"], no_doi=not doi)
     fm, _ = F.format_paper("/work/in.docx", "/work/out.docx", m, journal=job["journal"],
                            report_path="/work/report.txt")
@@ -51,3 +51,8 @@ def count_pages():
     """Estimated pages of /work/out.docx (after the paper changed, e.g. a header edit)."""
     est = pagecount.estimate(open("/work/out.docx", "rb").read())
     return json.dumps({"pages": est["pages"], "unsure": est["unsure"]})
+
+
+def render_pdf():
+    """Everything needed to draw /work/pdf.docx as a PDF (lines, table cells, pictures with their positions)."""
+    return json.dumps(pagecount.render(open("/work/pdf.docx", "rb").read()))

@@ -358,7 +358,7 @@ def format_one(bid, p, t):
                 set_paper(bid, pid, stage="Converting to .docx with Word")
                 if not word_convert(orig, src):
                     raise RuntimeError("Word could not open this file. Open it in Word and save it as .docx.")
-        meta = make_meta(s["volume"], s["issue"], s["month"], s["year"], doi=t["doi"],
+        meta = make_meta(s["volume"], s["issue"], s["month"], s["year"], doi=t["doi"], paper=t["paper_no"],
                          start_page=t["start"], journal=s["journal"], no_doi=not t["doi"])
         out = d / "formatted.docx"
         fm, _ = format_paper(src, out, meta, journal=s["journal"], report_path=d / "report.txt")
@@ -581,6 +581,7 @@ def view(b):
             "error": p.get("error"), "title": p.get("title", ""), "flags": p.get("flags", []),
             "fixes": p.get("fixes", []), "found": p.get("found", {}), "pages": pages,
             "paper_no": tt.get("paper_no"), "doi": tt.get("doi", ""),
+            "out_size": out_path(b, p).stat().st_size if p.get("status") == "done" and out_path(b, p).exists() else 0,
             "doi_manual": bool(p.get("doi_manual")), "start": tt.get("start"),
             "start_manual": bool(p.get("start_manual")),
             "end": (tt["start"] + pages - 1) if (pages and tt) else None,
@@ -785,7 +786,7 @@ def api_upload(bid):
     b = load(bid)
     if not settings_ok(b["settings"]):
         return jsonify(error="Fill in the issue details first (volume, issue, month, year, first paper number, first page)."), 400
-    added, rejected = [], []
+    added, rejected, dupes = [], [], []
     for f in files:
         name = secure_filename(f.filename or "") or "paper.docx"
         ext = Path(name).suffix.lower()
@@ -796,15 +797,26 @@ def api_upload(bid):
         d = BATCHES / bid / "papers" / pid
         d.mkdir(parents=True)
         f.save(d / ("original" + ext))
-        added.append({"id": pid, "name": f.filename or name, "status": "queued", "stage": "",
+        size = (d / ("original" + ext)).stat().st_size
+        shown = f.filename or name
+        if any(x.get("name") == shown and x.get("size") == size for x in b["papers"] + added):
+            shutil.rmtree(d, ignore_errors=True)                   # the same file again: one paper, one DOI
+            dupes.append(shown)
+            continue
+        added.append({"id": pid, "name": shown, "size": size, "status": "queued", "stage": "",
                       "reset_pages": True, "rev": 0, "pages": None, "flags": [], "fixes": [],
                       "found": {}, "title": ""})
     if added:
         mutate(bid, lambda b: b["papers"].extend(added))
         submit(bid)
     resp = view(load(bid))
+    warn = []
     if rejected:
-        resp["warning"] = "Skipped (not a Word file): " + ", ".join(rejected)
+        warn.append("Skipped (not a Word file): " + ", ".join(rejected))
+    if dupes:
+        warn.append("Already in this issue, so not added again: " + ", ".join(dupes) + ".")
+    if warn:
+        resp["warning"] = " ".join(warn)
     return jsonify(resp)
 
 
@@ -878,8 +890,16 @@ def api_delete_paper(bid, pid):
 # ----------------------------------------------------------------------------
 
 def nice_name(p, suffix):
-    stem = Path(p["name"]).stem
-    return secure_filename(stem) + suffix
+    """The student's own file name, kept as it was (only characters Windows does not allow are replaced)."""
+    stem = re.sub(r'[<>:"/\\|?*\x00-\x1f]+', "_", Path(p["name"]).stem).strip(" .") or "paper"
+    return stem + suffix
+
+
+def pdf_name(b, p):
+    """[JOURNAL][VOL][ISSUE][PAPER NUMBER]-first word of the title (the rule lives in ijarcce_format.pdf_name)."""
+    s = b["settings"]
+    no = targets(b).get(p["id"], {}).get("paper_no") or 0
+    return ijarcce_format.pdf_name(s["journal"], s["volume"], s["issue"], no, p.get("title"))
 
 
 def ensure_pdf(b, p):
@@ -903,12 +923,12 @@ def api_file(bid, pid, kind):
         abort(404)
     if kind == "docx":
         return send_file(d / "formatted.docx", as_attachment=True,
-                         download_name=nice_name(p, "_formatted.docx"))
+                         download_name=nice_name(p, ".docx"))
     if kind == "report":
         return send_file(d / "report.txt", as_attachment=True,
                          download_name=nice_name(p, "_report.txt"))
     if kind == "pdf":
-        return send_file(ensure_pdf(b, p), as_attachment=True, download_name=nice_name(p, "_formatted.pdf"))
+        return send_file(ensure_pdf(b, p), as_attachment=True, download_name=pdf_name(b, p))
     abort(404)
 
 
@@ -1012,10 +1032,10 @@ def api_bundle(bid, pid):
     base = nice_name(p, "")
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
-        z.write(d / "formatted.docx", base + "_formatted.docx")
+        z.write(d / "formatted.docx", base + ".docx")
         z.write(d / "report.txt", base + "_report.txt")
         try:
-            z.write(ensure_pdf(b, p), base + "_formatted.pdf")
+            z.write(ensure_pdf(b, p), pdf_name(b, p))
         except Exception:
             pass
         for e in (p.get("certs") or {}).get("files", []):
@@ -1077,7 +1097,7 @@ def api_zip(bid):
             while base in used:
                 base += "_"
             used.add(base)
-            z.write(d / "formatted.docx", base + "_formatted.docx")
+            z.write(d / "formatted.docx", base + ".docx")
             z.write(d / "report.txt", "reports/" + base + "_report.txt")
             ncert = 0
             for e in (p.get("certs") or {}).get("files", []):

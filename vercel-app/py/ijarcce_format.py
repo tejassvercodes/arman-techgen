@@ -116,6 +116,12 @@ AFFIL_RE = re.compile(
 NAME_RE = re.compile(r"(?:[A-Z][\w.'’-]*\s*){1,6}")
 REGNO_RE = re.compile(r"[\s,;(]*\bReg(?:\.|istration)?\s*(?:No\.?|Number)\s*[:.]?\s*[\w/-]+\)?", re.I)
 EMAIL_RE = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
+PSEUDO_RE = re.compile(r"[←-⇿⟵-⟶]|:=|\s//\s")          # <-, ->, :=, // : the marks of an algorithm listing
+ALGO_CAPTION_RE = re.compile(r"^\s*Algorithm\s+\d+\s*[.:]\s*\S")
+ALGO_STEP_RE = re.compile(r"^\s*(?:\d{1,2}\s*[.:)]?\s*\S|(?:input|output|require|ensure)\s*:?\s*\S)", re.I)
+PLAIN_HEAD_RE = re.compile(r"^\s*graphical\s+abstract\s*[:.]?\s*$", re.I)
+TITLE_CONNECTORS = {"and", "of", "for", "in", "on", "using", "with", "the", "a", "an", "to", "by", "based", "from", "via",
+                    "into", "towards", "toward", "at", "as", "or", "its", "their", "over", "under", "between", "through"}
 CAPTION_VERB_RE = re.compile(
     r"^(shows?|illustrates?|depicts?|presents?|displays?|demonstrates?|is|are|represents?|and|"
     r"gives?|provides?|compares?|summari[sz]es?|lists?|below|above|,)\b", re.I)
@@ -436,6 +442,28 @@ class Styles:
                 return el
         return None
 
+    def read_numbering(self, xml):
+        """{(numId, ilvl): number format} of the student's lists ('bullet', 'decimal', 'upperLetter', 'upperRoman' ...),
+        so a list paragraph can be told from a heading by what Word itself numbers it with."""
+        self.numfmt = {}
+        if not xml:
+            return
+        try:
+            root = etree.fromstring(xml)
+        except etree.XMLSyntaxError:
+            return
+        abstract = {}
+        for an in root.findall(w("abstractNum")):
+            lv = {}
+            for l_ in an.findall(w("lvl")):
+                nf = l_.find(w("numFmt"))
+                lv[l_.get(w("ilvl"), "0")] = nf.get(w("val")) if nf is not None else "decimal"
+            abstract[an.get(w("abstractNumId"))] = lv
+        for n in root.findall(w("num")):
+            aid = n.find(w("abstractNumId"))
+            for ilvl, fmt in abstract.get(aid.get(w("val")) if aid is not None else None, {}).items():
+                self.numfmt[(n.get(w("numId")), ilvl)] = fmt
+
 
 class Para:
     """Facts about a paragraph gathered before it is restyled."""
@@ -457,6 +485,18 @@ class Para:
         self.numbered = ppr is not None and ppr.find(w("numPr")) is not None and \
             (ppr.find(w("numPr") + "/" + w("numId")) is None or
              ppr.find(w("numPr") + "/" + w("numId")).get(w("val")) != "0")
+        ind = ppr.find(w("ind")) if ppr is not None else None
+        try:
+            self.ind_left = int(float(ind.get(w("left")) or ind.get(w("start")) or 0)) if ind is not None else 0
+        except ValueError:
+            self.ind_left = 0
+        self.num_fmt, self.num_lvl = None, 0                  # what Word numbers this paragraph with, and at which level
+        if self.numbered:
+            nid = ppr.find(w("numPr") + "/" + w("numId"))
+            lvl = ppr.find(w("numPr") + "/" + w("ilvl"))
+            self.num_lvl = int(lvl.get(w("val"))) if lvl is not None and (lvl.get(w("val")) or "").isdigit() else 0
+            if nid is not None:
+                self.num_fmt = getattr(styles, "numfmt", {}).get((nid.get(w("val")), str(self.num_lvl)))
         sp = ppr.find(w("spacing")) if ppr is not None else None
         self.exact_line = sp is not None and sp.get(w("lineRule")) == "exact"
         self.graphic = has_graphic(p)
@@ -540,6 +580,7 @@ class Formatter:
         self.doc = etree.fromstring(self.parts["word/document.xml"])
         self.body = self.doc.find(w("body"))
         self.styles = Styles(self.parts.get("word/styles.xml"))
+        self.styles.read_numbering(self.parts.get("word/numbering.xml"))
         self.fixes = []      # things done automatically
         self.flags = []      # (paragraph element or None, message)
         self.counts = {}
@@ -574,6 +615,23 @@ class Formatter:
         for br in list(body.iter(w("br"))):
             if br.get(w("type")) in ("page", "column"):
                 br.getparent().remove(br)
+        # the student's own review comments do not belong in the finished paper
+        for tag in ("commentRangeStart", "commentRangeEnd", "commentReference"):
+            for el in list(body.iter(w(tag))):
+                par = el.getparent()
+                if par is not None:
+                    par.remove(el)
+        if "word/comments.xml" in self.parts:
+            self.parts.pop("word/comments.xml", None)
+            rels_name = "word/_rels/document.xml.rels"
+            try:
+                rels = etree.fromstring(self.parts[rels_name])
+                for rel in list(rels):
+                    if (rel.get("Target") or "").endswith("comments.xml") and "/comments" in (rel.get("Type") or ""):
+                        rels.remove(rel)
+                self.parts[rels_name] = etree.tostring(rels, xml_declaration=True, encoding="UTF-8", standalone=True)
+            except (KeyError, etree.XMLSyntaxError):
+                pass
         cols = 1
         for sect in list(body.iter(w("sectPr"))):
             c = sect.find(w("cols"))
@@ -653,6 +711,10 @@ class Formatter:
         t = info.stripped
         if not t or info.graphic or info.math or len(t) > 150:
             return None
+        if info.numbered and info.num_fmt == "bullet":          # a bulleted line is a list item, whatever its style says
+            return None
+        if PSEUDO_RE.search(t):                                 # a step of an algorithm, never a heading
+            return None
         style = info.style_name
         style_level = None
         ms = re.search(r"heading (\d)", style)
@@ -675,7 +737,16 @@ class Formatter:
             return 1, False, strip_any, False
         if in_refs:
             return None
+        if mn and "." not in mn.group(1) and state.get("next_dec") and \
+                (int(mn.group(1)) < state["next_dec"] - 1 or (t.endswith(":") and int(mn.group(1)) != state["next_dec"])):
+            return None                # "2. Sources of Data:" inside section 7: a numbered point, not section 2 again
         ends_sentence = t.endswith((".", ";", ",")) and not (mr or ma)
+        if style_level and ends_sentence and len(t) > 25 and not (info.all_bold or info.caps or info.upper
+                                                                 or info.all_italic or info.centered):
+            return None                # a plain sentence in a heading style (a list the student styled as 'Heading') is text
+        if info.numbered and info.num_fmt in ("upperLetter", "lowerLetter") and state["h1_seen"] and len(t) < 90 \
+                and not t.endswith((".", ";", ",", ":")):
+            return 2, True, t, False   # Word's own "A. / B." list: sub-headings, even when the words look like a section name
 
         letter_heading = ma is not None and ma.group(1) == state["next_letter"] and not (
             mr and from_roman(mr.group(1)) == state["next_roman"])      # "C. Objectives" after "B." is a sub-heading
@@ -683,6 +754,12 @@ class Formatter:
         if known:                      # 'Introduction', 'Methodology :', 'II. Results' ... are always main sections
             return 1, True, strip_any, False
         if style_level:
+            if style_level == 1 and getattr(self, "italic_h1_subs", False) and info.all_italic and state["h1_seen"] \
+                    and not (info.upper or info.caps):
+                # 'Heading 1' used for italic sub-headings; the sections are styled differently.  Word's own "1) 2) 3)"
+                # numbers inside a sub-heading make them the third level ("1) User Module" under "D. Module Development").
+                lvl3 = info.numbered and info.num_fmt == "decimal" and state.get("h2_seen")
+                return (3 if lvl3 else 2), True, strip_any, False
             if style_level >= 2 and mr and info.upper and not (ma and ma.group(1) == state["next_letter"]):
                 return 1, True, clean(mr), False
             return style_level, True, strip_any, False
@@ -696,6 +773,11 @@ class Formatter:
             if info.all_italic or info.all_bold or \
                     (ma.group(1) == state["next_letter"] and len(t) < 70 and state["h1_seen"]):
                 return 2, True, clean(ma), not (info.all_italic or info.all_bold)
+        if mn and "." not in mn.group(1) and not ma and not mr and len(t) < 80 and not ends_sentence \
+                and state["h1_seen"] and not t.endswith(":"):
+            words = re.findall(r"[A-Za-z][A-Za-z'\-]*", t[mn.end(1):])   # "2. Review of Related Literature"
+            if len(words) >= 2 and all(x[0].isupper() for x in words if len(x) > 3):
+                return 1, True, clean(mn), False
         if low in KNOWN_H1 or (core_low in KNOWN_H1 and (mn or mr) and len(t) < 60):
             if mn and "." in mn.group(1):
                 return 2, True, clean(mn), False
@@ -708,6 +790,8 @@ class Formatter:
                 return 1, True, t, False
             if info.all_italic:
                 return 2, True, t, False
+            if info.all_bold and info.num_fmt == "decimal" and state.get("h2_seen") and len(t) < 70 and len(t.split()) <= 8:
+                return 3, True, t, False   # "1) User Module": a bold numbered line under a sub-heading, like its siblings
         if ends_sentence or t.endswith(":"):
             return None
         if info.all_italic and not info.numbered and not info.centered and 4 <= len(t) < 70 \
@@ -719,6 +803,23 @@ class Formatter:
                 and not info.numbered:
             return 2, True, t, True
         return None
+
+    @staticmethod
+    def title_continues(tinfo, info, txt):
+        """The second line of a title the student typed on two lines: same look as the first line, and not a list of
+        names, an affiliation, an e-mail or a labelled line."""
+        if len(txt) >= 140 or info.graphic or tinfo.stripped.endswith((".", "?")) and len(tinfo.stripped.split()) > 12:
+            return False
+        if not (info.all_bold == tinfo.all_bold and info.max_size == tinfo.max_size and info.centered == tinfo.centered):
+            return False
+        if AFFIL_RE.search(txt) or EMAIL_RE.search(txt) or LABEL_RE.match(info.text) or "," in txt or re.search(r"\d", txt):
+            return False
+        if re.search(r"\b(?:and|&)\b", txt) and NAME_RE.fullmatch(re.sub(r"\b(?:and|&)\b", " ", txt).strip() + " "):
+            return False                                            # "Ashwin Kumar and Rishi Das": two authors
+        last = re.sub(r"[^A-Za-z]", "", tinfo.stripped.split()[-1]).lower() if tinfo.stripped.split() else ""
+        if last in TITLE_CONNECTORS or tinfo.stripped.endswith((":", "-", "–", "—")) or txt[:1].islower():
+            return True
+        return not NAME_RE.fullmatch(txt + " ")                     # a lone name is an author; anything with small words is a title line
 
     def classify(self):
         raw = []
@@ -732,6 +833,12 @@ class Formatter:
         self.raw = raw
         # a paper that uses 'Heading 1' for its sections already says what is a section: trust its styles
         self.has_h1_style = sum(1 for k, el, info in raw if k == "p" and re.search(r"heading 1", info.style_name)) >= 2
+        # ... unless 'Heading 1' is only the student's italic sub-heading style and the real sections are styled another way
+        ital_h1 = sum(1 for k, el, info in raw if k == "p" and re.search(r"heading 1", info.style_name) and info.all_italic
+                      and not (info.upper or info.caps))
+        sec_like = sum(1 for k, el, info in raw if k == "p" and not re.search(r"heading 1", info.style_name) and info.all_bold
+                       and (info.centered or info.numbered) and info.upper and len(info.stripped) < 80)
+        self.italic_h1_subs = ital_h1 >= 2 and sec_like >= 2
 
         def neighbour_is(i, kind, step):
             j = i + step
@@ -789,8 +896,9 @@ class Formatter:
                 seen_title = True
                 self.title = txt
                 blocks.append(Block("title", el, info))
-            elif blocks and blocks[-1].role == "title" and "title" in info.style_name \
-                    and not info.all_bold and info.max_size == blocks[-1].info.max_size:
+            elif blocks and blocks[-1].role == "title" and (
+                    ("title" in info.style_name and not info.all_bold and info.max_size == blocks[-1].info.max_size)
+                    or self.title_continues(blocks[-1].info, info, txt)):
                 append_paragraph(blocks[-1].el, el)
                 self.title += " " + txt
             elif EMAIL_RE.search(txt) and len(re.sub(r"(?i)e-?mail|[^A-Za-z0-9]", "",
@@ -860,6 +968,7 @@ class Formatter:
 
         # ---- main body ----
         in_refs = False
+        in_algo = False
         ref_explicit = 0
         while i < len(raw):
             k, el, info = raw[i]
@@ -907,7 +1016,10 @@ class Formatter:
                 b.extra = {"num": n, "prefix": len(t) - len(mt.group(3))}
                 # Title on the following line ("TABLE I" / "TITLE") -> join them.
                 if not mt.group(3).strip() and i + 1 < len(raw) and raw[i + 1][0] == "p" \
-                        and len(raw[i + 1][2].stripped) < 300 and not raw[i + 1][2].graphic:
+                        and len(raw[i + 1][2].stripped) < 300 \
+                        and (not raw[i + 1][2].graphic or len(raw[i + 1][2].stripped) >= 8):
+                    self.strip_rule_runs(raw[i + 1][1])          # the title line carried a drawn rule (PDF conversion)
+                    self.strip_rule_runs(el)
                     append_paragraph(el, raw[i + 1][1])
                     i += 1
                 blocks.append(b)
@@ -923,20 +1035,56 @@ class Formatter:
                 i += 1
                 continue
 
+            # "Graphical Abstract" and "Algorithm 1. Title" are bold labels, not numbered headings
+            if (PLAIN_HEAD_RE.match(t) or (ALGO_CAPTION_RE.match(t) and len(t) < 140)) and not in_refs and not info.numbered \
+                    and not info.graphic:
+                blocks.append(Block("plainhead", el, info))
+                in_algo = bool(ALGO_CAPTION_RE.match(t))
+                i += 1
+                continue
+            # the steps of an algorithm listing: left-aligned lines, one per paragraph, never headings or justified text
+            if not in_refs and not h and not info.graphic and not info.math and (in_algo or (PSEUDO_RE.search(t) and ALGO_STEP_RE.match(t))):
+                if next(el.iter(w("br")), None) is not None:
+                    parts = [("p", part, Para(part, self.styles)) for part in split_lines(el)]
+                    parts = [x for x in parts if not x[2].empty]
+                    if len(parts) > 1:
+                        raw[i:i + 1] = parts
+                        k, el, info = raw[i]
+                        t = info.stripped
+                if ALGO_STEP_RE.match(t) and len(t) < 220:
+                    blocks.append(Block("algo", el, info))
+                    in_algo = True
+                    i += 1
+                    continue
+                in_algo = False
+            # a bold line right above a table ("Sample table: Main reason for ...") is the table's own label, not a
+            # sub-heading; the editor keeps it as a bold line
+            if h and h[0] >= 2 and info.all_bold and not info.numbered and neighbour_is(i, "tbl", 1) \
+                    and not ALPHA_RE.match(t) and not NUM_RE.match(t) and len(t) < 140:
+                blocks.append(Block("plainhead", el, info))
+                i += 1
+                continue
             if h:
                 level, numbered, text, uncertain = h
                 b = Block("h%d" % level, el, info)
                 b.extra = {"numbered": numbered, "text": text, "uncertain": uncertain}
                 blocks.append(b)
                 low = text.lower().rstrip(" :.")
+                state["h2_seen"] = level == 2 or (state.get("h2_seen") and level == 3)
+                dm = NUM_RE.match(info.stripped)
+                b.extra["dec"] = dm.group(1) if dm else None   # the student's own "5." / "5.1" number, if any
                 if level == 1:
                     in_refs = low in ("references", "reference")
                     state["h1_seen"] = True
                     if numbered and low not in UNNUMBERED_H1:
                         state["next_roman"] += 1
                     state["next_letter"] = "A"
+                    if dm and "." not in dm.group(1):          # sections numbered 1. 2. 3. by the student
+                        state["next_dec"] = int(dm.group(1)) + 1
                 elif level == 2:
-                    state["next_letter"] = chr(min(ord(state["next_letter"]) + 1, ord("Z")))
+                    am = ALPHA_RE.match(info.stripped)        # the student's own letter sets where the count goes on;
+                    if am:                                    # an unlettered sub-heading ("Primary Data") does not use one up
+                        state["next_letter"] = chr(min(ord(am.group(1)) + 1, ord("Z")))
                 i += 1
                 continue
 
@@ -982,6 +1130,11 @@ class Formatter:
                 blocks.append(Block("body", el, info))
             i += 1
         self.blocks = blocks
+        # the student numbered the sections 1. 2. 3. and the sub-sections 5.1 5.2: that numbering is kept (as the
+        # editor does) instead of I. II. / A. B.
+        dec_h1 = sum(1 for b in blocks if b.role == "h1" and b.extra.get("dec") and "." not in b.extra["dec"])
+        dec_h2 = sum(1 for b in blocks if b.role in ("h2", "h3") and b.extra.get("dec") and "." in b.extra["dec"])
+        self.decimal_scheme = dec_h1 >= 2 and dec_h2 >= 1
 
     @staticmethod
     def tabs_to_spaces(p):
@@ -1219,6 +1372,16 @@ class Formatter:
                     return False
                 shapes += 1
         return shapes > 0
+
+    def strip_rule_runs(self, p):
+        """Remove the runs of a paragraph that hold only a thin drawn line (a table rule), keeping its text."""
+        for r in list(p.findall(w("r"))):
+            if next(r.iter(w("drawing")), None) is None and next(r.iter(w("pict")), None) is None:
+                continue
+            tmp = etree.Element(w("p"))
+            tmp.append(copy.deepcopy(r))
+            if self.is_line_shape(tmp):
+                p.remove(r)
 
     def drop_rule_shapes(self):
         """Paragraphs that hold nothing but a thin drawn line (table rules left by a PDF conversion)."""
@@ -1503,6 +1666,32 @@ class Formatter:
         if joined:
             self.fixed("Joined %d paragraph(s) that had been cut in two by a column or page break" % joined)
 
+    def split_joined_affiliations(self):
+        """Two numbered affiliations typed in one paragraph ("..., India1 HOD MCA ..., India2") become one line each."""
+        out, split = [], 0
+        for b in self.blocks:
+            out.append(b)
+            if b.role != "affiliation":
+                continue
+            text = ptext(b.el)
+            cuts = []
+            for m in re.finditer(r"(?<=[A-Za-z.)])\s?(\d{1,2}(?:[,\-–]\d{1,2})*)(?=\s+[A-Z])", text):
+                if AFFIL_RE.search(text[:m.start()][-120:]) and not (cuts and not AFFIL_RE.search(text[cuts[-1]:m.start()])):
+                    cuts.append(m.end(1))
+            for off in reversed(cuts):
+                rest = split_paragraph_at(b.el, off)
+                b.el.addnext(rest)
+                nb = Block("affiliation", rest, Para(rest, self.styles))
+                out.insert(len(out), nb)
+                split += 1
+            # the pieces were appended in reverse order: put them back in reading order
+            if cuts:
+                pieces = out[-len(cuts):]
+                out[-len(cuts):] = pieces[::-1]
+        if split:
+            self.blocks = out
+            self.fixed("Put each affiliation on its own line")
+
     def group_authors(self):
         """Authors and affiliations as the journal wants them: 'A1, B2, C3' on one line and the
         affiliations numbered below.  Handles one block per author, several authors that share
@@ -1534,7 +1723,8 @@ class Formatter:
             for b in auths:
                 t = text_of(b)
                 if marks.search(t) or next(b.el.iter(w("vertAlign")), None) is not None:
-                    return              # already numbered by the student
+                    self.merge_numbered(idx)        # already numbered by the student
+                    return
                 parts = [x.strip(" ,;") for x in re.split(r",\s*(?:and\s+)?|\s+and\s+|\s*&\s*", t) if x.strip(" ,;")]
                 if not parts or any(len(x.split()) > 6 for x in parts):
                     return
@@ -1555,16 +1745,6 @@ class Formatter:
             if norm(a) not in [k for k, _ in unique]:
                 unique.append((norm(a), a))
         refs = {k: [n + 1 for n, (_, g) in enumerate(names) if norm(affs[g]) == k] for k, _ in unique}
-
-        def ref_text(nums):
-            out, k = [], 0
-            while k < len(nums):
-                e = k
-                while e + 1 < len(nums) and nums[e + 1] == nums[e] + 1:
-                    e += 1
-                out.append("%d-%d" % (nums[k], nums[e]) if e > k else str(nums[k]))
-                k = e + 1
-            return ",".join(out)
 
         def sup(text):
             r = make_run(text)
@@ -1591,6 +1771,317 @@ class Formatter:
         self.blocks = blocks[:at] + new_blocks + [b for i, b in enumerate(blocks) if i > at and i not in drop]
         self.fixed("Put the authors on one line with numbered affiliations (%d author(s), %d affiliation(s))"
                    % (len(names), len(unique)))
+
+    def merge_numbered(self, idx):
+        """The student numbered authors and affiliations himself.  The journal still wants every author on one
+        line ("A1, B2") and every affiliation on one line, so: authors are joined with commas, and an affiliation
+        line without a number is the first half of the next numbered one ("Associate Professor, Department of
+        Commerce," + "Captain Williamson Sangma State University ... 1")."""
+        blocks = self.blocks
+        sup_chars = "\u2070\u00b9\u00b2\u00b3\u2074\u2075\u2076\u2077\u2078\u2079"
+
+        def runs_of(b):
+            return [r for r in b.el.findall(w("r"))]
+
+        def end_marked(b):
+            rs = [r for r in runs_of(b) if "".join(t.text or "" for t in r.iter(w("t"))).strip()]
+            if not rs:
+                return False
+            last = rs[-1]
+            txt = "".join(t.text or "" for t in last.iter(w("t"))).rstrip()
+            return last.find(w("rPr") + "/" + w("vertAlign")) is not None or txt[-1:].isdigit() or txt[-1:] in sup_chars
+
+        def start_marked(b):
+            rs = [r for r in runs_of(b) if "".join(t.text or "" for t in r.iter(w("t"))).strip()]
+            if not rs:
+                return False
+            first = rs[0]
+            txt = "".join(t.text or "" for t in first.iter(w("t"))).lstrip()
+            return first.find(w("rPr") + "/" + w("vertAlign")) is not None or txt[:1].isdigit() or txt[:1] in sup_chars
+
+        def join_into(target, source, at_front):
+            """Move the runs of `source` into `target` (before or after its own runs), with a comma between."""
+            moved = runs_of(source)
+            target_text = ptext(target.el).rstrip()
+            source_text = ptext(source.el).strip()
+            for r in moved:
+                source.el.remove(r)
+            sep = None if (at_front and ptext(source.el).rstrip().endswith(",")) else None
+            if at_front:
+                first = next((c for c in target.el if c.tag == w("r")), None)
+                comma = not source_text.endswith(",")
+                pieces = moved + ([make_run(", ")] if comma else [make_run(" ")])
+                for k, r in enumerate(pieces):
+                    if first is not None:
+                        first.addprevious(r)
+                    else:
+                        target.el.append(r)
+            else:
+                for t in reversed(list(target.el.iter(w("t")))):      # no space before the comma
+                    if (t.text or "").strip():
+                        t.text = t.text.rstrip()
+                        break
+                    t.text = ""
+                comma = not target_text.endswith(",")
+                for r in ([make_run(", ")] if comma else [make_run(" ")]) + moved:
+                    target.el.append(r)
+
+        drop = set()
+        authors = [i for i in idx if blocks[i].role == "author"]
+        if len(authors) > 1 and all(end_marked(blocks[i]) for i in authors):
+            for i in authors[1:]:
+                join_into(blocks[authors[0]], blocks[i], False)
+                drop.add(i)
+        pending = []
+        for i in [i for i in idx if blocks[i].role == "affiliation"]:
+            b = blocks[i]
+            text = ptext(b.el).strip()
+            if re.fullmatch(r"\*?\s*corresponding authors?.*", text, re.I):
+                pending = []
+                continue
+            if not start_marked(b) and not end_marked(b):
+                pending.append(i)
+                continue
+            if end_marked(b) and not start_marked(b) and pending:
+                for j in reversed(pending):
+                    join_into(b, blocks[j], True)
+                    drop.add(j)
+            pending = []
+        # authors numbered, affiliations not: the lines are the affiliations in order; a line that ends in a comma goes
+        # on in the next one, and the number is written after the line ("..., India¹"), as in the published papers
+        aff_idx = [i for i in idx if i not in drop and blocks[i].role == "affiliation"
+                   and not re.fullmatch(r"\*?\s*corresponding authors?.*", ptext(blocks[i].el).strip(), re.I)]
+        if aff_idx and not any(start_marked(blocks[i]) or end_marked(blocks[i]) for i in aff_idx):
+            nums = set()
+            for i in idx:
+                if i in drop or blocks[i].role != "author":
+                    continue
+                flat = _flat_with_markers(blocks[i].el)
+                flat = re.sub(r"(?<=[A-Za-z.\]])(\d{1,2}(?:[,\-–]\d{1,2})*)(?=\s*(?:,|&|\band\b|$|⟦))",
+                              lambda m: "⟦" + m.group(1) + "⟧", flat)
+                for mk in re.findall(r"⟦([^⟧]*)⟧", flat):
+                    nums |= _marker_numbers(mk)
+            nums = sorted(nums)
+            for k, i in enumerate(aff_idx[:-1]):                       # continuation lines first
+                if ptext(blocks[i].el).rstrip().endswith(","):
+                    j = next((x for x in aff_idx[k + 1:] if x not in drop), None)
+                    if j is not None:
+                        join_into(blocks[j], blocks[i], True)
+                        drop.add(i)
+            lines = [i for i in aff_idx if i not in drop]
+            marks = None
+            if nums and len(lines) == len(nums) and nums == list(range(nums[0], nums[0] + len(nums))):
+                marks = [str(n) for n in nums]
+            elif nums and len(nums) >= 2 and len(lines) == 1:
+                marks = [ref_text(nums)]
+            if marks:
+                for i, text in zip(lines, marks):
+                    rstrip_chars(blocks[i].el, " ,;")
+                    blocks[i].el.append(sup_run(text))
+                self.fixed("Numbered the affiliation lines to match the authors")
+        if drop:
+            self.blocks = [b for k, b in enumerate(blocks) if k not in drop]
+            self.fixed("Authors on one line, one line per affiliation")
+
+    def affiliation_marks_to_end(self):
+        """An affiliation that starts with its superscript number ("2,3,4,5 Students, ... India") gets the number
+        after the line instead ("Students, ... India2-5"), the way the published papers write it."""
+        moved = 0
+        gone = set()
+
+        def marked_end(el):
+            rs = [r for r in el.iter(w("r")) if "".join(t.text or "" for t in r.iter(w("t"))).strip()]
+            va = rs[-1].find(w("rPr") + "/" + w("vertAlign")) if rs else None
+            return va is not None and va.get(w("val")) == "superscript"
+
+        for bi, b in enumerate(self.blocks):
+            if b.role != "affiliation" or bi in gone:
+                continue
+            p = b.el
+            runs = [r for r in p.iter(w("r")) if "".join(t.text or "" for t in r.iter(w("t")))]
+            if not runs:
+                continue
+            lead = []
+            for r in runs:
+                txt = "".join(t.text or "" for t in r.iter(w("t")))
+                va = r.find(w("rPr") + "/" + w("vertAlign"))
+                if va is not None and va.get(w("val")) == "superscript" and re.fullmatch(r"[\d,\-–\s]+", txt):
+                    lead.append(r)
+                elif lead and re.fullmatch(r"[,\-–\s]*", txt):         # the commas / dashes between the numbers
+                    lead.append(r)
+                else:
+                    break
+            rest = [r for r in runs if r not in lead]
+            if not lead or not rest:
+                continue
+            if any((r.find(w("rPr") + "/" + w("vertAlign")) is not None
+                    and r.find(w("rPr") + "/" + w("vertAlign")).get(w("val")) == "superscript") for r in rest):
+                continue                                            # a number at the end, or several affiliations in one line: leave it
+            nums = _marker_numbers("".join("".join(t.text or "" for t in r.iter(w("t"))) for r in lead).replace(" ", ""))
+            if not nums:
+                continue
+            for r in lead:
+                r.getparent().remove(r)
+            first = next((t for t in rest[0].iter(w("t")) if t.text), None)
+            if first is not None:
+                first.text = first.text.lstrip()
+            # a line that ends in a comma goes on in the next line (the institute): the number belongs after the last of them
+            while ptext(p).rstrip().endswith(",") and bi + 1 < len(self.blocks) and (bi + 1) not in gone:
+                nb = self.blocks[bi + 1]
+                if nb.role != "affiliation" or marked_end(nb.el) or not ptext(nb.el).strip():
+                    break
+                p.append(make_run(" "))
+                for r in list(nb.el.findall(w("r"))):
+                    p.append(r)
+                gone.add(bi + 1)
+                bi += 1
+            rstrip_chars(p, " ,;")
+            p.append(sup_run(ref_text(nums)))
+            moved += 1
+        if gone:
+            self.blocks = [b for i, b in enumerate(self.blocks) if i not in gone]
+        if moved:
+            self.fixed("Moved the affiliation numbers to the end of their lines")
+
+    def title_case_authors(self):
+        """Author names in Title Case: "RISHI KUMAR" and "rishi kumar" become "Rishi Kumar".  Only a word that is all
+        capitals or all small letters is changed, so "McDonald" and "DeSouza" stay as typed; "and" is left alone."""
+        def fix(m):
+            tok = m.group(0)
+            letters = re.sub(r"[\W\d_]", "", tok)
+            if not letters or tok.lower() == "and" or (letters != letters.upper() and letters != letters.lower()):
+                return tok
+            return re.sub(r"[^\W\d_]+", lambda x: x.group(0).capitalize(), tok)
+
+        changed = 0
+        for b in self.blocks:
+            if b.role != "author":
+                continue
+            ts = [el for el, kind in atoms(b.el) if kind == "t" and el.text]
+            old = "".join(t.text for t in ts)
+            new = re.sub(r"\S+", fix, old)
+            if new == old or len(new) != len(old):
+                continue
+            pos = 0
+            for t in ts:
+                t.text = new[pos:pos + len(t.text)]
+                pos += len(t.text)
+            changed += 1
+        if changed:
+            self.fixed("Author names put in Title Case")
+
+    # -- author numbers as real superscripts -------------------------------
+    SUP_CHARS = dict(zip("\u2070\u00b9\u00b2\u00b3\u2074\u2075\u2076\u2077\u2078\u2079\u207b\u207a", "0123456789-+"))
+
+    def superscript_marks(self):
+        """Numbers next to author names (and in front of affiliations) become real superscripts, whether the
+        student typed plain digits ("Rajendra1" or "Rajendra" + "1" in its own run), unicode superscripts
+        ("Patil\u2074") or already used a superscript."""
+        sup_re = re.compile("[\u2070\u00b9\u00b2\u00b3\u2074-\u2079\u207b\u207a]+")
+        # a digit group stuck to the end of a name, or after a space, before a comma / "and" / the end
+        name_re = re.compile(r"(?<=[A-Za-z.\)\]])\s?(\d{1,2}(?:\s*[,\u2013-]\s*\d{1,2})*)(?=\s*(?:[,;&*]|\band\b|$))")
+        lead_re = re.compile(r"^\s*(\d{1,2}(?:\s*[,\u2013-]\s*\d{1,2})*)\s*[.)]?\s+(?=\S)")
+        changed = 0
+
+        def new_run(src_run, text, sup):
+            r = copy.deepcopy(src_run)
+            for ch in list(r):
+                if ch.tag != w("rPr"):
+                    r.remove(ch)
+            rpr = r.find(w("rPr"))
+            if sup:
+                if rpr is None:
+                    rpr = etree.Element(w("rPr"))
+                    r.insert(0, rpr)
+                for old in rpr.findall(w("vertAlign")):
+                    rpr.remove(old)
+                etree.SubElement(rpr, w("vertAlign")).set(w("val"), "superscript")
+            t = etree.SubElement(r, w("t"))
+            t.text = text
+            t.set("{%s}space" % XML, "preserve")
+            return r
+
+        for b in self.blocks:
+            if b.role not in ("author", "affiliation"):
+                continue
+            p = b.el
+            for r in p.iter(w("r")):                        # a real superscript typed as " 3" becomes "3"
+                va = r.find(w("rPr") + "/" + w("vertAlign"))
+                t = r.find(w("t"))
+                if va is not None and va.get(w("val")) == "superscript" and t is not None and t.text and t.text != t.text.strip():
+                    t.text = t.text.strip()
+            runs = []                                       # simple runs: exactly one w:t, not already super/subscript
+            for r in p.iter(w("r")):
+                kids = [c for c in r if c.tag != w("rPr")]
+                if len(kids) == 1 and kids[0].tag == w("t") and kids[0].text:
+                    rpr = r.find(w("rPr"))
+                    if rpr is None or rpr.find(w("vertAlign")) is None:
+                        runs.append(r)
+            if not runs:
+                continue
+            texts = [r.find(w("t")).text for r in runs]
+            full = "".join(texts)
+            starts, pos = [], 0
+            for t in texts:
+                starts.append(pos)
+                pos += len(t)
+            spans = []                                      # (start, end, replacement digits)
+            for m in sup_re.finditer(full):
+                spans.append((m.start(), m.end(), "".join(self.SUP_CHARS.get(c, c) for c in m.group(0))))
+            lead_sup = None
+            if b.role == "author":
+                for m in name_re.finditer(full):
+                    st = m.start(1)
+                    if st > 0 and full[st - 1].isspace():
+                        st -= 1
+                    if not any(sp[0] <= m.start(1) < sp[1] for sp in spans):
+                        spans.append((st, m.end(1), re.sub(r"\s+", "", m.group(1))))
+            else:
+                m = lead_re.match(full)
+                if m:
+                    spans.append((0, m.end(), ""))           # the leading number leaves the front ...
+                    lead_sup = re.sub(r"\s+", "", m.group(1))   # ... and is written as a superscript at the end
+                else:                                        # or a plain number typed after the text: "..., India 3"
+                    m = re.search(r"(?<=[A-Za-z.\)\]])\s?(\d{1,2}(?:\s*[,–-]\s*\d{1,2})*)\s*$", full)
+                    if m:
+                        st = m.start(1) - (1 if full[m.start(1) - 1:m.start(1)].isspace() else 0)
+                        spans.append((st, m.end(1), re.sub(r"\s+", "", m.group(1))))
+            if not spans:
+                continue
+            spans.sort()
+            for r, st0, text in zip(runs, starts, texts):
+                en0 = st0 + len(text)
+                cuts = []                                   # pieces of this run: (text, is_superscript)
+                pos = st0
+                for sa, sb, rep in spans:
+                    if sb <= st0 or sa >= en0:
+                        continue
+                    if sa > pos:
+                        cuts.append((full[pos:sa], False))
+                    if rep and sa >= st0:                    # the replacement goes into the run where the span starts
+                        cuts.append((rep, True))
+                    pos = max(pos, min(sb, en0))
+                if pos < en0:
+                    cuts.append((full[pos:en0], False))
+                if cuts == [(text, False)]:
+                    continue
+                parent = r.getparent()
+                at = parent.index(r)
+                for k, (txt, is_sup) in enumerate(c for c in cuts if c[0]):
+                    parent.insert(at + k, new_run(r, txt, is_sup))
+                parent.remove(r)
+            if lead_sup:
+                last = runs[-1] if runs[-1].getparent() is not None else runs[0]
+                anchor = None
+                for r in reversed(list(p.iter(w("r")))):
+                    if r.find(w("t")) is not None:
+                        anchor = r
+                        break
+                if anchor is not None:
+                    anchor.addnext(new_run(anchor, lead_sup, True))
+            changed += 1
+        if changed:
+            self.fixed("Author numbers set as superscripts")
 
     # -- step 3: restyle ---------------------------------------------------
     def set_ppr(self, p, style, keep=(), jc=None, ind=None):
@@ -1650,6 +2141,103 @@ class Formatter:
             if len(rpr) == 0:
                 r.remove(rpr)
 
+    # Botanical (Latin) names are written in italics in a paper and stay italic; everything else loses its italics.
+    _BOT_NAME = re.compile(r"^(?:[A-Z][a-z]{2,}|[A-Z]\.)\s+(?:[x×]\s+)?(?:spp?\.?|[a-z][a-z-]{2,}"
+                           r"(?:\s+(?:var|subsp|ssp|f|cv)\.?\s+[a-z][a-z-]+)?)(?:\s+(?:[A-Z][A-Za-z.]*|&|et\s+al\.?))*\.?$")
+    _BOT_GENUS_ONLY = re.compile(r"^[A-Z][a-z]{3,}$")
+    _NOT_GENUS = {"Note", "Figure", "Table", "Fig", "Eq", "Section", "Step", "Case", "Result", "Results", "Input", "Output",
+                  "Algorithm", "Data", "Model", "The", "This", "That", "These", "Those", "Each", "Every", "Using", "Based",
+                  "Thus", "Hence", "Where", "When", "While", "Here", "There", "Such", "Some", "Many", "Most", "Both",
+                  "Also", "Only", "However", "Therefore", "Moreover", "Furthermore", "Abstract", "Keywords", "Chapter",
+                  "Machine", "Deep", "Neural", "Random", "Support", "Decision", "Linear", "Logistic", "Naive", "Natural",
+                  "Artificial", "Internet", "Cloud", "Computer", "Social", "Mean", "Root", "Mobile", "Smart", "Digital",
+                  "Open", "Real", "Time", "Image", "Text", "Speech", "Gradient", "Principal", "Ensemble", "Hybrid"}
+    _NOT_SPECIES = {"that", "this", "with", "from", "which", "there", "these", "those", "are", "the", "and", "for", "not",
+                    "only", "also", "such", "when", "where", "what", "while", "have", "has", "shows", "show", "can", "will",
+                    "was", "were", "been", "being", "than", "then", "they", "their", "into", "over", "under", "between",
+                    "learning", "network", "networks", "regression", "forest", "tree", "trees", "analysis", "vector",
+                    "machine", "machines", "model", "models", "system", "systems", "method", "methods", "algorithm",
+                    "algorithms", "data", "theory", "science", "intelligence", "vision", "processing", "mining", "detection",
+                    "recognition", "classification", "prediction", "search", "engine", "security", "computing", "based",
+                    "science", "sets", "set", "layer", "layers", "bayes", "descent", "boosting", "clustering", "agent"}
+
+    def _is_latin_name(self, piece, before):
+        piece = " ".join(piece.split())
+        genus = piece.split(" ")[0].rstrip(".")
+        if self._BOT_NAME.match(piece):
+            sp = piece.split(" ")[1].lower() if len(piece.split(" ")) > 1 else ""
+            return genus not in self._NOT_GENUS and sp not in self._NOT_SPECIES
+        # a genus on its own is kept only where the text itself says it is one ("the genus Ocimum", "family Lamiaceae")
+        return bool(self._BOT_GENUS_ONLY.match(piece) and genus not in self._NOT_GENUS
+                    and re.search(r"(genus|genera|family|species|order)\s*$", before, re.I))
+
+    def strip_italics(self, p):
+        """Remove italics from a paragraph, except botanical names (Ocimum sanctum, E. coli, Ocimum spp., ...)."""
+        runs = []                                   # (run, start offset, text) of the runs that are italic, in order
+        full, pos = [], 0
+        for r in p.iter(w("r")):
+            if any(a.tag in OPAQUE for a in r.iterancestors() if a is not p):
+                continue
+            text = "".join(t.text or "" for t in r.iter(w("t")))
+            rpr = r.find(w("rPr"))
+            ital = rpr is not None and (onoff(rpr.find(w("i"))) or onoff(rpr.find(w("iCs"))))
+            runs.append((r, pos, text, ital))
+            full.append(text)
+            pos += len(text)
+        if not any(x[3] for x in runs):
+            return
+        full = "".join(full)
+        keep = []                                   # character ranges that stay italic
+        i = 0
+        while i < len(runs):
+            if not runs[i][3]:
+                i += 1
+                continue
+            j = i
+            while j + 1 < len(runs) and runs[j + 1][3]:
+                j += 1
+            a, b = runs[i][1], runs[j][1] + len(runs[j][2])
+            for m in re.finditer(r"(?:(?!\band\b|\bor\b)[^,;()&])+", full[a:b]):
+                piece = m.group(0)
+                if piece.strip() and self._is_latin_name(piece.strip(), full[max(0, a + m.start() - 20):a + m.start()]):
+                    keep.append((a + m.start() + len(piece) - len(piece.lstrip()), a + m.end() - (len(piece) - len(piece.rstrip()))))
+            i = j + 1
+        for r, start, text, ital in runs:
+            if not ital:
+                continue
+            end = start + len(text)
+            if text.strip():
+                inside = sum(max(0, min(end, kb) - max(start, ka)) for ka, kb in keep)
+                if inside * 2 >= len(text.strip()) or (inside and inside >= len(text) - 1):
+                    continue
+            elif any(ka < start and end <= kb for ka, kb in keep):
+                continue                            # the space between the two words of a kept name
+            rpr = r.find(w("rPr"))
+            for tag in ("i", "iCs"):
+                for e in rpr.findall(w(tag)):
+                    rpr.remove(e)
+            if len(rpr) == 0:
+                r.remove(rpr)
+
+    @staticmethod
+    def bold_upright(p):
+        """Every run of the paragraph bold and not italic (whatever its style says)."""
+        for r in p.iter(w("r")):
+            if any(a.tag in OPAQUE for a in r.iterancestors() if a is not p):
+                continue
+            rpr = r.find(w("rPr"))
+            if rpr is None:
+                rpr = etree.Element(w("rPr"))
+                r.insert(0, rpr)
+            for tag in ("b", "i", "iCs"):
+                for e in rpr.findall(w(tag)):
+                    rpr.remove(e)
+            pos = sum(1 for ch in rpr if ch.tag in (w("rStyle"), w("rFonts")))     # keep the schema order
+            rpr.insert(pos, etree.Element(w("b")))
+            off = etree.Element(w("i"))
+            off.set(w("val"), "0")
+            rpr.insert(pos + 1, off)
+
     def strip_lead(self, p):
         t = ptext(p)
         n = len(t) - len(t.lstrip(" \t \n"))
@@ -1701,6 +2289,7 @@ class Formatter:
                     map_text(p, lambda s: s.replace("[", "").replace("]", ""))
                     self.fixed("Removed square brackets from author names")
                 self.clean_runs(p, keep_emphasis=False)
+                squeeze_spaces(p)
                 self.set_ppr(p, "IEEEAuthorName")
             elif b.role == "affiliation":
                 self.strip_lead(p)
@@ -1719,6 +2308,7 @@ class Formatter:
                     map_text(p, lambda s: REGNO_RE.sub("", s))
                     self.fixed("Removed registration numbers from the author block")
                 self.clean_runs(p, keep_emphasis=False)
+                squeeze_spaces(p)
                 self.set_ppr(p, "IEEEAuthorAffiliation")
             elif b.role == "abstract":
                 self.label_paragraph(b, "Abstract", r"^\s*abstract\s*[:.\-–—]*\s*")
@@ -1740,21 +2330,30 @@ class Formatter:
                     rstrip_chars(p, " :\u00a0\t")
                 self.clean_runs(p, keep_emphasis=False)
                 low = want.lower().rstrip(" :.")
+                dec = getattr(self, "decimal_scheme", False)
                 if b.role == "h1":
                     h2 = h3 = 0
                     map_text(p, lambda s: s.upper())
                     if low not in UNNUMBERED_H1 and b.extra["numbered"]:
                         h1 += 1
-                        prepend_run(p, make_run(to_roman(h1) + ". "))
+                        prepend_run(p, make_run(("%d. " % h1) if dec else (to_roman(h1) + ". ")))
                     self.set_ppr(p, "IEEEHeading1")
                 elif b.role == "h2":
                     h2 += 1
                     h3 = 0
-                    prepend_run(p, make_run((chr(64 + h2) if h2 <= 26 else str(h2)) + ". "))
+                    if dec:                                   # the student's "5.1 Income Level" stays: bold, not italic
+                        prepend_run(p, make_run("%d.%d " % (h1, h2)))
+                        self.bold_upright(p)
+                    else:
+                        prepend_run(p, make_run((chr(64 + h2) if h2 <= 26 else str(h2)) + ". "))
                     self.set_ppr(p, "IEEEHeading2")
                 else:
                     h3 += 1
-                    prepend_run(p, make_run("%d) " % h3))
+                    if dec:
+                        prepend_run(p, make_run("%d.%d.%d " % (h1, h2, h3)))
+                        self.bold_upright(p)
+                    else:
+                        prepend_run(p, make_run("%d) " % h3))
                     self.set_ppr(p, "IEEEHeading3")
                 if b.extra["uncertain"]:
                     self.flag(p, "Treated as a %s because of its formatting. If it is ordinary "
@@ -1817,7 +2416,7 @@ class Formatter:
                             if e is not None:
                                 rpr.remove(e)
                 ref_no += 1
-                prepend_run(p, make_run("[%d]" % ref_no, tab_after=True))
+                prepend_run(p, make_run("[%d]." % ref_no, tab_after=True))      # "[1]." then the reference
                 self.set_ppr(p, "IEEEReferenceItem")
             elif b.role == "tableimg":
                 self.set_ppr(p, "IEEEFigure")
@@ -1828,14 +2427,38 @@ class Formatter:
             elif b.role == "code":
                 self.clean_runs(p)
                 self.set_ppr(p, "IEEECode")
+            elif b.role == "plainhead":
+                # a bold label on its own line ("Graphical Abstract", "Algorithm 1. Title"): left, bold, not numbered
+                self.strip_lead(p)
+                self.clean_runs(p, keep_emphasis=False)
+                for r in p.iter(w("r")):
+                    if any(a.tag in OPAQUE for a in r.iterancestors() if a is not p):
+                        continue
+                    rpr = r.find(w("rPr"))
+                    if rpr is None:
+                        rpr = etree.Element(w("rPr"))
+                        r.insert(0, rpr)
+                    if rpr.find(w("b")) is None:
+                        rpr.insert(0, etree.Element(w("b")))
+                self.set_ppr(p, "IEEEParagraph", jc="left")
+            elif b.role == "algo":
+                self.strip_lead(p)
+                self.tabs_to_spaces(p)
+                self.clean_runs(p)
+                self.strip_italics(p)
+                nest = min(4, int(round(b.info.ind_left / 360.0))) if b.info.ind_left else 0
+                self.set_ppr(p, "IEEEParagraph", jc="left", ind={"left": 360 + 300 * nest, "hanging": 360})
             elif b.role == "list":
                 self.strip_lead(p)
                 self.clean_runs(p)
-                self.set_ppr(p, "IEEEListItem", keep=("numPr",), ind={"left": 540, "hanging": 360})
+                self.strip_italics(p)
+                # the student's own list levels stay: a sub-bullet sits one step further in than its parent
+                self.set_ppr(p, "IEEEListItem", keep=("numPr",), ind={"left": 720 + 360 * min(b.info.num_lvl, 4), "hanging": 360})
             else:
                 self.strip_lead(p)
                 self.tabs_to_spaces(p)
                 self.clean_runs(p)
+                self.strip_italics(p)
                 if b.info.graphic:
                     self.resize_images(p)
                     self.flag(p, "Image sits inside a line of text; check its position.")
@@ -1986,6 +2609,13 @@ class Formatter:
                 e.set(w("space"), "0")
                 e.set(w("color"), "auto")
             self.fixed("Gave table(s) a full grid of borders")
+        mar = tblpr.find(w("tblCellMar"))                      # tables from a PDF conversion have no padding: the text touches the lines
+        if mar is not None:
+            for side in ("left", "right"):
+                e = mar.find(w(side))
+                if e is not None and (e.get(w("w")) or "").isdigit() and int(e.get(w("w"))) < 60:
+                    e.set(w("w"), "100")
+                    e.set(w("type"), "dxa")
         kids = sorted(tblpr, key=lambda e: order.index(etree.QName(e).localname)
                       if etree.QName(e).localname in order else 99)
         for e in kids:
@@ -2003,6 +2633,7 @@ class Formatter:
                 shaded = fill not in ("", "AUTO", "FFFFFF")
                 break
             self.clean_runs(p, keep_color=shaded)
+            self.strip_italics(p)
             self.set_ppr(p, "IEEETableCell", keep=("jc", "numPr"))
         first_row = tbl.find(w("tr"))
         if first_row is not None:
@@ -2013,9 +2644,12 @@ class Formatter:
                 if rpr is None:
                     rpr = etree.Element(w("rPr"))
                     r.insert(0, rpr)
-                if rpr.find(w("b")) is None:
+                bold = rpr.find(w("b"))
+                if bold is None:
                     pos = sum(1 for ch in rpr if ch.tag in (w("rStyle"), w("rFonts")))
                     rpr.insert(pos, etree.Element(w("b")))
+                elif bold.get(w("val")) in ("0", "false", "off"):
+                    del bold.attrib[w("val")]                     # the student switched bold off in the header row: the header is bold
         if next(tbl.iter(w("drawing")), None) is not None or next(tbl.iter(w("pict")), None) is not None:
             first = next(tbl.iter(w("p")), None)
             self.flag(first, "This table contains image(s); check the layout.")
@@ -2032,7 +2666,8 @@ class Formatter:
                       ("fragment", "fragment"), ("figure", "fig_caption"), ("figure", "figure"),
                       ("abstract", "abstract_more"), ("abstract_more", "abstract_more"),
                       ("h2", "body"), ("h3", "body"), ("h2", "list"), ("h3", "list"),
-                      ("body", "list"), ("h2", "h3")}
+                      ("body", "list"), ("h2", "h3"), ("algo", "algo"), ("plainhead", "algo"),
+                      ("plainhead", "figure"), ("plainhead", "body")}
         if (prev, cur) in same_group:
             return False
         if prev == "body" and cur == "body":
@@ -2295,14 +2930,19 @@ class Formatter:
         self.rebuild_loose_equations()
         self.merge_split_paragraphs()
         self.fix_hyphenation()
+        self.split_joined_affiliations()
         self.group_authors()
+        self.superscript_marks()
+        self.title_case_authors()
+        self.affiliation_marks_to_end()
         self.restyle()
         self.layout()
         self.document_checks()
         self.merge_styles()
         self.install_header_footer(meta)
-        self.add_comments()
+        # no review comments in the Word file: the flags are not marked there any more (add_comments() still exists)
         self.add_new_images()
+        self.stamp_pdf_name(meta)
         self.parts["word/document.xml"] = etree.tostring(
             self.doc, xml_declaration=True, encoding="UTF-8", standalone=True)
         self.fix_content_types()
@@ -2313,6 +2953,25 @@ class Formatter:
             for n in order:
                 z.writestr(n, self.parts[n])
         return out
+
+    def stamp_pdf_name(self, meta):
+        """Write the paper's PDF name into the file's properties (Comments), so the PDF maker can name the PDF
+        even though the Word file itself keeps the student's file name."""
+        if not meta.get("PAPER") or not meta.get("JOURNAL"):
+            return
+        name = pdf_name(meta["JOURNAL"], meta["VOL"], meta["ISSUE"], meta["PAPER"], self.title)
+        core = self.parts.get("docProps/core.xml")
+        if not core:
+            return
+        txt = core.decode("utf8")
+        note = "<dc:description>Arman PDF name: %s</dc:description>" % name[:-4]
+        if "<dc:description/>" in txt:
+            txt = txt.replace("<dc:description/>", note)
+        elif re.search(r"<dc:description>[^<]*</dc:description>", txt):
+            txt = re.sub(r"<dc:description>[^<]*</dc:description>", note, txt, count=1)
+        else:
+            txt = txt.replace("</cp:coreProperties>", note + "</cp:coreProperties>")
+        self.parts["docProps/core.xml"] = txt.encode("utf8")
 
     def document_checks(self):
         c = self.counts
@@ -2393,6 +3052,51 @@ class Formatter:
         return "\n".join(lines)
 
 
+def squeeze_spaces(p):
+    """One space between words: runs of spaces (also across run boundaries) collapse, a tab or non-breaking space is a space."""
+    prev_space = False
+    for el, kind in list(atoms(p)):
+        if kind == "tab":
+            el.tag = w("t")
+            el.text = " "
+            el.set("{%s}space" % XML, "preserve")
+            kind = "t"
+        if kind != "t" or not el.text:
+            if kind != "t":
+                prev_space = False
+            continue
+        text = re.sub(r"[ \t ]+", " ", el.text)
+        if prev_space and text.startswith(" "):
+            text = text[1:]
+        el.text = text
+        if text:
+            prev_space = text.endswith(" ")
+
+
+def ref_text(nums):
+    """[1, 2, 3] -> "1,2,3" and [2, 3, 4, 5] -> "2-5": runs of four or more are written as a range."""
+    out, k = [], 0
+    nums = sorted(nums)
+    while k < len(nums):
+        e = k
+        while e + 1 < len(nums) and nums[e + 1] == nums[e] + 1:
+            e += 1
+        if e - k >= 3:
+            out.append("%d-%d" % (nums[k], nums[e]))
+        else:
+            out += [str(n) for n in nums[k:e + 1]]
+        k = e + 1
+    return ",".join(out)
+
+
+def sup_run(text):
+    r = make_run(text)
+    rpr = etree.Element(w("rPr"))
+    etree.SubElement(rpr, w("vertAlign")).set(w("val"), "superscript")
+    r.insert(0, rpr)
+    return r
+
+
 def _flat_with_markers(p):
     """Text of a paragraph with every superscript (real superscript runs, unicode superscripts and
     numbers glued to the end of a word) written as ⟦...⟧."""
@@ -2457,6 +3161,8 @@ def certificate_data(fm):
                         names.append([piece, ""])
     affs = []                                            # [text, marker numbers]
     marked_from = 0                                      # affs[marked_from:] are the marked ones seen so far
+    pending = []                                         # unmarked lines waiting for the numbered line they lead into
+    last_style = ""                                      # "end": the number closes the line ("..., India1"); "front": it opens it
     for b in fm.blocks:
         if b.role != "affiliation":
             continue
@@ -2464,10 +3170,13 @@ def certificate_data(fm):
         flat = re.sub(r"(?<=[A-Za-z])(\d{1,2}(?:[,\-–]\d{1,2})*)$", lambda m: "⟦" + m.group(1) + "⟧", flat)
         if re.fullmatch(r"\*?\s*corresponding authors?.*", flat.replace("⟦", "").replace("⟧", "").strip(), re.I):
             continue
+        style = ""
         if flat.startswith("⟦"):                      # "1Assistant Professor; 2-5UG Students, ..."
             pieces = [(t, m) for m, t in re.findall(r"⟦([^⟧]*)⟧([^⟦]*)", flat)]
+            style = "front"
         elif re.search(r"⟦[^⟧]*⟧\s*$", flat):   # "..., India1-3"
             pieces = [(t, m) for t, m in re.findall(r"([^⟦]*)⟦([^⟧]*)⟧", flat)]
+            style = "end"
         else:
             pieces = [(flat, "")]
         for text, marker in pieces:
@@ -2475,13 +3184,26 @@ def certificate_data(fm):
             if not text:
                 continue
             nums = _marker_numbers(marker)
-            if nums or not affs:
+            if nums:
+                if style == "end" and pending:               # "UG Students, Department ..." then "R. C. Patel Institute ...2-5"
+                    text = ", ".join(pending + [text])
+                    pending = []
                 affs.append([text, nums])
+                last_style = style
+            elif last_style == "end" or not any(e[1] for e in affs):
+                pending.append(text)                          # the numbered line that finishes this one comes next
             else:
                 # an unmarked line after marked ones is the rest of their address (institute, city ...)
                 for entry in affs:
                     if entry[1] and text not in entry[0]:
                         entry[0] = entry[0] + ", " + text
+    if pending and not any(e[1] for e in affs):                # nothing was numbered: one affiliation for everybody
+        affs.append([", ".join(pending), set()])
+    else:
+        for text in pending:                                   # nothing numbered followed: it was the rest of their address after all
+            for entry in affs:
+                if entry[1] and text not in entry[0]:
+                    entry[0] = entry[0] + ", " + text
 
     authors = []
     for i, (name, marker) in enumerate(names):
@@ -2529,6 +3251,15 @@ def strip_doi(xml):
     return etree.tostring(root, xml_declaration=True, encoding="UTF-8", standalone=True).decode("utf8")
 
 
+def pdf_name(journal, vol, issue, paper, title):
+    """[JOURNAL][VOL][ISSUE][PAPER NUMBER]-first word of the title, e.g. IARJSET131156-Assessing.pdf
+    (volume and paper number as two digits, the way the DOIs are numbered)."""
+    word = next((w_ for w_ in (title or "").split() if re.sub(r"[^A-Za-z0-9]", "", w_)), "Paper")
+    word = re.sub(r"[^A-Za-z0-9\-]", "", word).strip("-") or "Paper"
+    code = "%s%02d%d%02d" % (JOURNAL_NAMES.get(journal, journal), int(vol), int(issue), int(paper or 0))
+    return "%s-%s.pdf" % (code, word)
+
+
 def make_meta(vol, issue, month, year, paper=None, start_page=None, doi=None, journal="ijarcce", no_doi=False):
     if no_doi:
         doi = ""
@@ -2536,7 +3267,7 @@ def make_meta(vol, issue, month, year, paper=None, start_page=None, doi=None, jo
         doi = auto_doi(journal, year, vol, issue, paper) if paper else \
             "%s%s.%02d%sxx" % (DOI_PREFIXES[journal], year, int(vol), issue)
     return {"VOL": vol, "ISSUE": issue, "MONTH": month, "YEAR": year, "DOI": doi,
-            "START_PAGE": start_page}
+            "START_PAGE": start_page, "PAPER": paper, "JOURNAL": journal}
 
 
 def format_paper(src, out, meta, template=None, report_path=None, journal="ijarcce"):

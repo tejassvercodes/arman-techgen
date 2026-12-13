@@ -1,0 +1,149 @@
+{
+ "w": 595.4400024414062,
+ "h": 841.6799926757812,
+ "spans": [
+  {
+   "x": 264.65,
+   "x1": 332.11,
+   "y": 51.0,
+   "text": "IARJSET",
+   "size": 15.96,
+   "font": "Arial-BoldMT",
+   "flags": 16,
+   "color": "000000",
+   "align": "left"
+  },
+  {
+   "x": 112.1,
+   "x1": 484.7,
+   "y": 72.48,
+   "text": "International Advanced Research Journal in Science, Engineering and Technology",
+   "size": 9.48,
+   "font": "Arial-BoldMT",
+   "flags": 16,
+   "color": "0d0d0d",
+   "align": "left"
+  },
+  {
+   "x": 96.14,
+   "x1": 180.16,
+   "y": 88.46,
+   "text": "Impact Factor 8.311",
+   "size": 9.0,
+   "font": "Arial-BoldMT",
+   "flags": 16,
+   "color": "000000",
+   "align": "left"
+  },
+  {
+   "x": 180.29,
+   "x1": 198.29,
+   "y": 88.46,
+   "text": "",
+   "size": 9.0,
+   "font": "Webdings",
+   "flags": 0,
+   "color": "000000",
+   "align": "left"
+  },
+  {
+   "x": 198.29,
+   "x1": 341.74,
+   "y": 88.46,
+   "text": "Peer-reviewed & Refereed journal",
+   "size": 9.0,
+   "font": "Arial-BoldMT",
+   "flags": 16,
+   "color": "000000",
+   "align": "left"
+  },
+  {
+   "x": 341.83,
+   "x1": 359.83,
+   "y": 88.46,
+   "text": "",
+   "size": 9.0,
+   "font": "Webdings",
+   "flags": 0,
+   "color": "000000",
+   "align": "left"
+  },
+  {
+   "x": 359.83,
+   "x1": 500.82,
+   "y": 88.46,
+   "text": "Vol. {VOL}, Issue {ISSUE}, {MONTH} {YEAR}",
+   "size": 9.0,
+   "font": "Arial-BoldMT",
+   "flags": 16,
+   "color": "000000",
+   "align": "left"
+  },
+  {
+   "x": 219.05,
+   "x1": 376.07,
+   "y": 103.94,
+   "text": "DOI:  {DOI}",
+   "size": 9.0,
+   "font": "Arial-BoldMT",
+   "flags": 16,
+   "color": "0000de",
+   "align": "center"
+  },
+  {
+   "x": 69.26,
+   "x1": 76.7,
+   "y": 803.64,
+   "text": "©",
+   "size": 9.96,
+   "font": "TimesNewRomanPS-BoldMT",
+   "flags": 20,
+   "color": "000000",
+   "align": "left"
+  },
+  {
+   "x": 78.74,
+   "x1": 112.64,
+   "y": 803.64,
+   "text": "IARJSET",
+   "size": 8.04,
+   "font": "TimesNewRomanPS-BoldMT",
+   "flags": 20,
+   "color": "0000ff",
+   "align": "left"
+  },
+  {
+   "x": 148.7,
+   "x1": 481.38,
+   "y": 803.64,
+   "text": "This work is licensed under a Creative Commons Attribution 4.0 International License",
+   "size": 9.0,
+   "font": "TimesNewRomanPS-BoldMT",
+   "flags": 20,
+   "color": "000000",
+   "align": "left"
+  },
+  {
+   "x": 522.22,
+   "x1": 526.24,
+   "y": 803.64,
+   "text": "{PAGE}",
+   "size": 8.04,
+   "font": "TimesNewRomanPS-BoldMT",
+   "flags": 20,
+   "color": "000000",
+   "align": "center"
+  },
+  {
+   "x": 387.55,
+   "x1": 537.01,
+   "y": 50.52,
+   "text": "ISSN (O) 2393-8021, ISSN (P) 2394-1588",
+   "size": 8.04,
+   "font": "ArialMT",
+   "flags": 0,
+   "color": "000000",
+   "align": "left"
+  }
+ ]
+}

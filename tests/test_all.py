@@ -52,7 +52,8 @@ class DoiRules(unittest.TestCase):
 
 
 class Formatter(unittest.TestCase):
-    BASELINE = {1: 56, 2: 154, 3: 429}        # paragraphs identical to the hand-finished papers
+    # paragraphs identical to the hand-finished papers (paper 3: one fewer since references are now written "[1].", on request)
+    BASELINE = {1: 56, 2: 154, 3: 428}
 
     def test_matches_hand_finished_papers(self):
         with tempfile.TemporaryDirectory() as d:

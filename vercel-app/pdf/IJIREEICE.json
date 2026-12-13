@@ -1,0 +1,149 @@
+{
+ "w": 595.4400024414062,
+ "h": 841.6799926757812,
+ "spans": [
+  {
+   "x": 388.27,
+   "x1": 537.49,
+   "y": 48.72,
+   "text": "ISSN (O) 2321-2004, ISSN (P) 2321-5526",
+   "size": 8.04,
+   "font": "ArialMT",
+   "flags": 0,
+   "color": "000000",
+   "align": "left"
+  },
+  {
+   "x": 259.73,
+   "x1": 336.96,
+   "y": 51.0,
+   "text": "IJIREEICE",
+   "size": 15.96,
+   "font": "Arial-BoldMT",
+   "flags": 16,
+   "color": "000000",
+   "align": "left"
+  },
+  {
+   "x": 73.1,
+   "x1": 523.45,
+   "y": 71.52,
+   "text": "International Journal of Innovative Research in Electrical, Electronics, Instrumentation and Control Engineering",
+   "size": 8.52,
+   "font": "Arial-BoldMT",
+   "flags": 16,
+   "color": "0d0d0d",
+   "align": "left"
+  },
+  {
+   "x": 109.22,
+   "x1": 188.63,
+   "y": 86.18,
+   "text": "Impact Factor 8.414",
+   "size": 8.52,
+   "font": "Arial-BoldMT",
+   "flags": 16,
+   "color": "000000",
+   "align": "left"
+  },
+  {
+   "x": 188.69,
+   "x1": 205.73,
+   "y": 86.18,
+   "text": "",
+   "size": 8.52,
+   "font": "Webdings",
+   "flags": 0,
+   "color": "000000",
+   "align": "left"
+  },
+  {
+   "x": 205.73,
+   "x1": 337.46,
+   "y": 86.18,
+   "text": "Peer-reviewed / Refereed journal",
+   "size": 8.52,
+   "font": "Arial-BoldMT",
+   "flags": 16,
+   "color": "000000",
+   "align": "left"
+  },
+  {
+   "x": 337.63,
+   "x1": 354.55,
+   "y": 86.18,
+   "text": "",
+   "size": 8.52,
+   "font": "Webdings",
+   "flags": 0,
+   "color": "000000",
+   "align": "left"
+  },
+  {
+   "x": 354.55,
+   "x1": 487.67,
+   "y": 86.18,
+   "text": "Vol. {VOL}, Issue {ISSUE}, {MONTH} {YEAR}",
+   "size": 8.52,
+   "font": "Arial-BoldMT",
+   "flags": 16,
+   "color": "000000",
+   "align": "left"
+  },
+  {
+   "x": 216.41,
+   "x1": 379.09,
+   "y": 101.3,
+   "text": "DOI:  {DOI}",
+   "size": 9.0,
+   "font": "Arial-BoldMT",
+   "flags": 16,
+   "color": "0000de",
+   "align": "center"
+  },
+  {
+   "x": 65.42,
+   "x1": 72.15,
+   "y": 803.88,
+   "text": "©",
+   "size": 9.0,
+   "font": "TimesNewRomanPS-BoldMT",
+   "flags": 20,
+   "color": "000000",
+   "align": "left"
+  },
+  {
+   "x": 74.42,
+   "x1": 120.4,
+   "y": 803.88,
+   "text": "IJIREEICE",
+   "size": 9.0,
+   "font": "TimesNewRomanPS-BoldMT",
+   "flags": 20,
+   "color": "0000de",
+   "align": "left"
+  },
+  {
+   "x": 152.06,
+   "x1": 484.73,
+   "y": 803.88,
+   "text": "This work is licensed under a Creative Commons Attribution 4.0 International License",
+   "size": 9.0,
+   "font": "TimesNewRomanPS-BoldMT",
+   "flags": 20,
+   "color": "000000",
+   "align": "left"
+  },
+  {
+   "x": 525.58,
+   "x1": 530.08,
+   "y": 803.88,
+   "text": "{PAGE}",
+   "size": 9.0,
+   "font": "TimesNewRomanPS-BoldMT",
+   "flags": 20,
+   "color": "000000",
+   "align": "left"
+  }
+ ]
+}

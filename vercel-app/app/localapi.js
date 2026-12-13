@@ -26,7 +26,7 @@
         return ready;
     }
     // Every call has a time limit; a stuck formatter is stopped and started again so one bad file cannot freeze the page.
-    const LIMITS = { start: 180000, format: 150000 };
+    const LIMITS = { start: 180000, format: 150000, render: 150000 };
     function restartWorker() {
         try { worker && worker.terminate(); } catch (e) { /* already gone */ }
         worker = null; ready = null;
@@ -61,7 +61,7 @@
     const settingsOk = (s) => ['volume', 'issue', 'month', 'year', 'first_page', 'first_paper'].every(k => String(s[k] || '').trim());
     const effPages = (p) => p.pages_manual || p.pages_est || null;
     const secure = (s) => s.replace(/[^A-Za-z0-9._-]+/g, '_').replace(/^[._]+|[._]+$/g, '') || 'paper';
-    const niceName = (p) => secure(p.name.replace(/\.[^.]+$/, ''));
+    const niceName = (p) => (p.name.replace(/\.[^.]+$/, '').replace(/[<>:"\/\\|?*\x00-\x1f]+/g, '_').replace(/^[ .]+|[ .]+$/g, '') || 'paper');   // the student's own file name
 
     function label(s) {
         const names = window.__journals || {};
@@ -86,7 +86,7 @@
             return {
                 id: p.id, name: p.name, status: p.status, stage: p.stage || '', error: p.error || null, title: p.title || '',
                 flags: p.flags || [], fixes: p.fixes || [], found: p.found || {}, pages,
-                pages_est: p.pages_est || null, pages_manual: p.pages_manual || 0, unsure: p.unsure || [],
+                pages_est: p.pages_est || null, pages_manual: p.pages_manual || 0, unsure: p.unsure || [], out_size: p.out_size || 0,
                 paper_no: tt.paper_no, doi: tt.doi || '', doi_manual: !!p.doi_manual, start: tt.start,
                 start_manual: !!p.start_manual, end: (pages && tt.start) ? tt.start + pages - 1 : null,
                 certs: p.certs || null, cert_data: p.cert_data || null, cert_manual: !!p.cert_manual,
@@ -130,13 +130,14 @@
         try {
             const src = blobs[p.id].source.slice(0);
             const s = b.settings;
-            const job = { volume: s.volume, issue: s.issue, month: s.month, year: s.year, doi: t.doi, start: t.start, journal: s.journal };
+            const job = { volume: s.volume, issue: s.issue, month: s.month, year: s.year, doi: t.doi, paper: t.paper_no, start: t.start, journal: s.journal };
             const r = await engine('format', { bytes: src, job }, [src]);
             if (!alive(b, p)) return;
             blobs[p.id].docx = r.docx;
             blobs[p.id].report = r.report;
             Object.assign(p, { status: 'done', stage: '', title: r.title, flags: r.flags, fixes: r.fixes, found: r.found,
-                               pages_est: r.pages, unsure: r.unsure, snap: snapOf(b, p, t), error: null, cert_data_auto: r.cert_data });
+                               pages_est: r.pages, unsure: r.unsure, snap: snapOf(b, p, t), error: null, cert_data_auto: r.cert_data,
+                               out_size: r.docx.byteLength });
             if (!p.cert_manual) p.cert_data = r.cert_data;
         } catch (e) {
             if (!alive(b, p)) return;
@@ -205,7 +206,7 @@
                 if (!settingsOk(B.settings)) bad('Fill in the issue details first (volume, issue, month, year, first paper number, first page).');
                 const files = body.getAll('papers');
                 if (!files.length) bad('Choose at least one Word file.');
-                const rejected = [], old = [], broken = [];
+                const rejected = [], old = [], broken = [], dupes = [];
                 if (files.length + B.papers.length > 80) bad('That is more than 80 papers in one issue. Do the rest in the next issue.');
                 for (const f of files) {
                     const ext = (f.name.match(/\.[^.]+$/) || [''])[0].toLowerCase();
@@ -213,7 +214,8 @@
                     if (f.size > 60 * 1024 * 1024) { broken.push(f.name + ' (over 60 MB)'); continue; }
                     const head = new Uint8Array(await f.slice(0, 4).arrayBuffer());
                     if (f.size < 1000 || head[0] !== 0x50 || head[1] !== 0x4b) { broken.push(f.name + ' (not a valid Word file)'); continue; }
-                    const p = { id: uid(), name: f.name, status: 'queued', stage: '', rev: 0, flags: [], fixes: [], found: {}, title: '', pages_est: null };
+                    if (B.papers.some(x => x.name === f.name && x.size === f.size)) { dupes.push(f.name); continue; }   // the same file again: one paper, one DOI
+                    const p = { id: uid(), name: f.name, size: f.size, status: 'queued', stage: '', rev: 0, flags: [], fixes: [], found: {}, title: '', pages_est: null };
                     blobs[p.id] = { source: await f.arrayBuffer(), certs: {} };
                     B.papers.push(p);
                 }
@@ -224,6 +226,7 @@
                 if (old.length) warn.push('Open ' + old.join(', ') + ' in Word and save as .docx first: this version reads .docx files only.');
                 if (rejected.length) warn.push('Skipped (not a Word file): ' + rejected.join(', '));
                 if (broken.length) warn.push('Skipped (cannot be read): ' + broken.join(', ') + '. Open it in Word and save it again.');
+                if (dupes.length) warn.push('Already in this issue, so not added again: ' + dupes.join(', ') + '.');
                 if (warn.length) resp.warning = warn.join(' ');
                 return resp;
             }
@@ -333,8 +336,9 @@
         const p = B && B.papers.find(x => x.id === pid), st = blobs[pid];
         if (!p || !st || !st.docx) throw new Error('This paper is not ready.');
         const z = new window.PizZip(), base = niceName(p);
-        z.file(base + '_formatted.docx', st.docx);
+        z.file(base + '.docx', st.docx);
         z.file(base + '_report.txt', st.report || '');
+        try { const pdf = await paperPdf(pid); z.file(pdf.name, await pdf.blob.arrayBuffer()); URL.revokeObjectURL(pdf.url); } catch (e) { /* the ZIP is still made without the PDF */ }
         for (const [stem, e] of Object.entries(st.certs)) {
             if (e.docx) z.file('certificates/' + stem + '.docx', await e.docx.arrayBuffer());
             if (e.pdf) z.file('certificates/' + stem + '.pdf', await e.pdf.arrayBuffer());
@@ -342,7 +346,32 @@
         return { url: URL.createObjectURL(z.generate({ type: 'blob', mimeType: MIME.zip })), name: base + '_paper_and_certificates.zip' };
     }
 
+    // [JOURNAL][VOL][ISSUE][PAPER NUMBER]-first word of the title: the same rule as ijarcce_format.pdf_name
+    function pdfName(pid) {
+        const p = B && B.papers.find(x => x.id === pid);
+        if (!p) return '';
+        const st = B.settings, tt = lastTargets[pid] || {}, names = window.__journals || {};
+        const word = ((p.title || '').split(/\s+/).find(w => /[A-Za-z0-9]/.test(w)) || 'Paper').replace(/[^A-Za-z0-9\-]/g, '').replace(/^-+|-+$/g, '') || 'Paper';
+        const code = (names[st.journal] || st.journal) + String(parseInt(st.volume, 10)).padStart(2, '0') + parseInt(st.issue, 10) + String(tt.paper_no || 0).padStart(2, '0');
+        return code + '-' + word + '.pdf';
+    }
+    // The paper as a PDF, drawn here (see paperpdf.js).
+    async function paperPdf(pid) {
+        const p = B && B.papers.find(x => x.id === pid), st = blobs[pid];
+        if (!p || !st || !st.docx) throw new Error('This paper is not ready.');
+        const copy = st.docx.slice(0);
+        const render = await engine('render', { bytes: copy }, [copy]);
+        const s = B.settings, tt = lastTargets[pid] || {};
+        const blob = await window.PaperPdf.build({
+            render, zip: new window.PizZip(st.docx), title: p.title || '',
+            values: { VOL: s.volume, ISSUE: s.issue, MONTH: s.month, YEAR: s.year, DOI: tt.doi || '', START: tt.start || 1 },
+        });
+        return { url: URL.createObjectURL(blob), name: pdfName(pid), blob };
+    }
+
     window.LocalApi = {
+        paperPdf,
+        pdfName,
         api, link, filename, bundle, start: startWorker,
         docxBytes: (pid) => (blobs[pid] && blobs[pid].docx) || null,
         certPdf: (pid, stem) => (blobs[pid] && blobs[pid].certs[stem] && blobs[pid].certs[stem].pdf) || null,

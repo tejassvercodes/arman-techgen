@@ -175,7 +175,7 @@ RUN_AWARE = {
               "rules": [VOLUME_RULE, DOI_RULE]},
     # IARJSET now uses the journal's current template (impact factor 8.066, with a DOI line)
     "iarjset": {"source": "IARJSET-Paper-Format.docx", "out": "IARJSET_production.docx",
-                    "rules": [VOL_RULE, DOI_RULE]},
+                    "rules": [VOL_RULE, DOI_RULE, (r"8\.066", "8.311"), (r"Peer-reviewed\s*/\s*Refereed journal", "Peer-reviewed & Refereed journal")]},
 }
 
 

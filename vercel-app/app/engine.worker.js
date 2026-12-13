@@ -8,7 +8,7 @@ const TEMPLATES = ['CCE', 'IARJSET', 'IJIREEICE', 'IMRJR'];
 let py = null, ready = null;
 
 async function bytes(url) {
-    const r = await fetch(url, { cache: 'force-cache' });
+    const r = await fetch(url, { cache: 'no-cache' });          // always re-check: a new version must never be hidden by an old copy
     if (!r.ok) throw new Error('Could not load ' + url);
     return new Uint8Array(await r.arrayBuffer());
 }
@@ -53,6 +53,9 @@ self.onmessage = async (ev) => {
             info.docx = out.buffer.slice(out.byteOffset, out.byteOffset + out.byteLength);
             self.postMessage({ id: m.id, ok: true, result: info }, [info.docx]);
             return;
+        } else if (m.op === 'render') {
+            py.FS.writeFile('/work/pdf.docx', new Uint8Array(m.bytes));
+            result = JSON.parse(py.runPython('engine.render_pdf()'));
         } else throw new Error('Unknown operation ' + m.op);
         self.postMessage({ id: m.id, ok: true, result });
     } catch (e) {
