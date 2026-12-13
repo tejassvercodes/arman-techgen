@@ -745,10 +745,40 @@ async function journalFromFiles(fileList) {
   const keys = [...new Set([...fileList].map(f => journalFromName(f.name)).filter(Boolean))];
   if (keys.length > 1) { toast("These files are for different journals (" + keys.map(k => JOURNALS[k]).join(", ") + "). Upload one journal at a time.", true); return false; }
   const key = keys[0];
-  if (!key || !JOURNALS[key] || key === $("s_journal").value) return true;
-  $("s_journal").value = key; markJournal();
-  if (window.setTheme) setTheme(key);
-  log("Journal set to " + JOURNALS[key] + " from the file name.", "info");
+  if (!key || !JOURNALS[key]) return true;
+  let changed = false;
+  if (key !== $("s_journal").value) {
+    $("s_journal").value = key; markJournal();
+    if (window.setTheme) setTheme(key);
+    log("Journal set to " + JOURNALS[key] + " from the file name.", "info");
+    changed = true;
+  }
+  // "IARJSET1312139-..." also holds volume 13, issue 12, file no. 139: fill them in for a new issue (the first paper
+  // of the issue sets the numbering, so an issue that already has papers keeps its details)
+  if (!data || !data.papers.length) {
+    const year = $("s_year").value.trim() || String((data && data.settings.year) || new Date().getFullYear());
+    let best = null;
+    for (const f of fileList) {
+      const m = String(f.name).match(/(?:IJARCCE|IARJSET|IJIREEICE|IMRJR)\s*-?\s*(\d{5,8})/i);
+      if (!m) continue;
+      try {
+        const d = await api("/api/parse-doi?doi=" + encodeURIComponent((PREFIXES[key] || "") + year + "." + m[1]));
+        if (!d.error && (!best || parseInt(d.file_number, 10) < parseInt(best.d.file_number, 10))) best = { d, digits: m[1] };
+      } catch (e) {}
+    }
+    if (best) {
+      const d = best.d;
+      if (setMode === "with") $("s_first_doi").value = (PREFIXES[key] || "") + year + "." + best.digits;
+      else {
+        $("s_volume").value = parseInt(d.volume, 10); $("s_issue").value = parseInt(d.issue, 10);
+        $("s_year").value = d.year || year; $("s_first_paper").value = parseInt(d.file_number, 10);
+      }
+      log("From the file name: volume " + parseInt(d.volume, 10) + ", issue " + parseInt(d.issue, 10) + " (" + d.month + "), file no. "
+        + parseInt(d.file_number, 10) + "." + (d.note ? " " + d.note : ""), "info");
+      changed = true;
+    }
+  }
+  if (!changed) return true;
   formTouched = true; editSeq++; clearTimeout(saveTimer);
   await autoSave();
   return true;
