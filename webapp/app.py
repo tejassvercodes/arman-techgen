@@ -511,8 +511,8 @@ def pipeline(bid):
             b = load(bid)
         except Exception:
             return
-        if not settings_ok(b["settings"]):
-            return
+        if not settings_ok(b["settings"]) or not b["settings"].get("confirmed"):
+            return                                          # waits for "Confirm & Start TE"
         t = targets(b)
         todo = []
         for p in b["papers"]:
@@ -589,9 +589,9 @@ def view(b):
         })
     busy = any(p["status"] in ("queued", "working") or (p["status"] == "done" and p.get("pages") is None)
                or (p["status"] == "done" and (p.get("certs") is None or p["certs"].get("status") == "working"))
-               for p in b["papers"]) and settings_ok(b["settings"])
+               for p in b["papers"]) and settings_ok(b["settings"]) and bool(b["settings"].get("confirmed"))
     return {"id": b["id"], "label": label_of(b["settings"]), "settings": b["settings"],
-            "ready": settings_ok(b["settings"]), "busy": busy, "papers": papers}
+            "ready": settings_ok(b["settings"]), "started": bool(b["settings"].get("confirmed")), "busy": busy, "papers": papers}
 
 
 def health():

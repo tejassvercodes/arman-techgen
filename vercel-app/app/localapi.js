@@ -92,9 +92,9 @@
                 certs: p.certs || null, cert_data: p.cert_data || null, cert_manual: !!p.cert_manual,
             };
         });
-        const busy = settingsOk(b.settings) && b.papers.some(p => p.status === 'queued' || p.status === 'working' ||
+        const busy = settingsOk(b.settings) && !!b.settings.confirmed && b.papers.some(p => p.status === 'queued' || p.status === 'working' ||
             (p.status === 'done' && (p.certs == null || p.certs.status === 'working')));
-        return { id: b.id, label: label(b.settings), settings: b.settings, ready: settingsOk(b.settings), busy, papers };
+        return { id: b.id, label: label(b.settings), settings: b.settings, ready: settingsOk(b.settings), started: !!b.settings.confirmed, busy, papers };
     }
 
     /* ------------------------------------------------------------------ the pipeline: format -> chain pages -> certificates */
@@ -113,7 +113,7 @@
     async function pipeline() {
         for (let round = 0; round < 6; round++) {
             const b = B;
-            if (!b || !settingsOk(b.settings)) return;
+            if (!b || !settingsOk(b.settings) || !b.settings.confirmed) return;     // waits for "Confirm & Start TE"
             let t = lastTargets = await chainFor(b);
             const todo = b.papers.filter(p => p.status !== 'error' && (p.status === 'queued' || p.snap !== snapOf(b, p, t[p.id])));
             for (const p of todo) { if (alive(b, p)) await formatOne(b, p, t[p.id]); }

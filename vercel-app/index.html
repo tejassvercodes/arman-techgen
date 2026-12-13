@@ -331,6 +331,10 @@
   .awsbadge { display: inline-block; flex: none; font-size: 0.7rem; font-weight: 800; letter-spacing: .08em; line-height: 1; padding: 0.28rem 0.45rem; border-radius: 6px;
     background: var(--accent); color: #fff; vertical-align: 2px; }
   .tecomplete .awsbadge { margin-right: 0.5rem; }
+  .startbtn { width: 100%; justify-content: center; margin-top: 0.75rem; padding: 0.7rem 1rem; font-size: 0.95rem; font-weight: 700; }
+  .startbtn.done { background: var(--success); opacity: 1; }
+  .startbtn:disabled:not(.done) { opacity: .45; }
+  .starthint { margin-top: 0.35rem; font-size: 0.78rem; color: var(--text-muted); text-align: center; }
   .pgs { max-width: 9rem; }
   .pgs input { width: 5rem; }
   .pgs.unsure input { border-color: #f59e0b; box-shadow: 0 0 0 2px rgba(245,158,11,.2); }
@@ -396,6 +400,8 @@
         </div>
         <div class="derived empty-note" id="derived" aria-live="polite" hidden></div>
         <div id="pageWrap" class="half"><label for="s_first_page">Page no.</label><input type="text" inputmode="numeric" autocomplete="off" maxlength="5" data-num id="s_first_page" name="first_page"></div>
+        <button type="button" class="btn startbtn" id="startTE" disabled><i class="fa-solid fa-play"></i> <span>Confirm &amp; Start TE</span></button>
+        <p class="starthint" id="startHint"></p>
       </div>
       <div class="card notes-card">
         <div class="card-header"><i class="fa-solid fa-note-sticky"></i><h2>Notes</h2></div>
@@ -675,6 +681,7 @@ function fillSettings(s) {
 function formSettings() {
   const o = { mode: setMode }; SET_KEYS.forEach(k => o[k] = $("s_" + k).value.trim());
   if (setMode === "without") o.first_doi = "";
+  o.confirmed = !!(data && data.settings && data.settings.confirmed);   // once started, an edit re-formats as before
   return o;
 }
 function settingsDirty() {
@@ -685,6 +692,7 @@ function canUpload() { return !!(data && data.ready && !formTouched); }
 function updateDrop() {
   drop.classList.toggle("off", false);                  // files can be dropped any time; they wait for the details
   $("dropHint").textContent = "";
+  paintStart();
 }
 async function autoSave() {
   clearTimeout(saveTimer);
@@ -704,6 +712,28 @@ async function autoSave() {
       + (header && r.papers.length ? " The papers are being formatted again." : ""), "success");
   } catch (ex) { toast(ex.message, true); updateDrop(); }
 }
+function paintStart() {
+  const b = $("startTE"), hint = $("startHint");
+  if (!b || !data) return;
+  const started = !!data.started, n = data.papers.length;
+  b.disabled = started || !data.ready || formTouched || !n;
+  b.classList.toggle("done", started);
+  b.querySelector("span").textContent = started ? "TE started" : "Confirm & Start TE";
+  hint.textContent = started ? "Changes you make now are applied straight away."
+    : !n ? "Upload the paper(s) first." : !data.ready || formTouched ? "Fill in the details above (page no. included)." : "Check the details, then start.";
+}
+$("startTE").addEventListener("click", async () => {
+  const b = $("startTE");
+  b.disabled = true;
+  try {
+    if (formTouched) { editSeq++; clearTimeout(saveTimer); await autoSave(); }
+    if (!data || !data.ready) { toast("Fill in the issue details first.", true); paintStart(); return; }
+    const r = await api(base() + "/settings", jsonOpts("PUT", Object.assign({}, data.settings, { confirmed: true })));
+    formTouched = false; lastKey = ""; setData(r);
+    log("TE started: " + JOURNALS[r.settings.journal] + ", volume " + r.settings.volume + ", issue " + r.settings.issue + ", file no. "
+      + r.settings.first_paper + ", page " + r.settings.first_page + ".", "success");
+  } catch (ex) { toast(ex.message, true); paintStart(); }
+});
 function formEdited(e) {
   const wait = e && e.target && e.target.id === "s_first_doi" ? 3000 : 600;   // a DOI is long: give 3 seconds to finish typing
   formTouched = true; editSeq++; updateDrop(); clearTimeout(saveTimer); saveTimer = setTimeout(autoSave, wait);
@@ -711,7 +741,11 @@ function formEdited(e) {
 document.querySelectorAll("#modeToggle .mode-btn").forEach(b => b.addEventListener("click", () => {
   if (b.dataset.mode === setMode) return;
   setMode = b.dataset.mode;
-  ["first_doi", "volume", "issue", "year", "first_paper"].forEach(k => { $("s_" + k).value = ""; });   // a fresh start in the other mode; the page number stays
+  // the same numbers in the other form: the DOI from volume/issue/year/file no., or those from the DOI
+  if (setMode === "with" && !$("s_first_doi").value.trim()) {
+    const d = doiFromFields($("s_journal").value, $("s_year").value, $("s_volume").value, $("s_issue").value, $("s_first_paper").value);
+    if (d) $("s_first_doi").value = d;
+  }
   applyMode(); formEdited(); focusFirst();
 }));
 $("settings").addEventListener("input", formEdited);
@@ -725,6 +759,12 @@ $("settings").addEventListener("submit", e => { e.preventDefault(); editSeq++; a
 
 /* ---------- upload ---------- */
 const drop = $("drop"), fileInput = $("files");
+// "10.17148/IARJSET.2026.1312139" from journal, year, volume, issue and file no. (the journal's own DOI layout)
+function doiFromFields(key, year, vol, issue, file) {
+  [year, vol, issue, file] = [year, vol, issue, file].map(x => String(x || "").trim());
+  if (!PREFIXES[key] || !/^\d{4}$/.test(year) || !(+vol > 0) || !(+issue >= 1 && +issue <= 12) || !(+file > 0)) return "";
+  return PREFIXES[key] + year + "." + String(+vol).padStart(2, "0") + (+issue) + String(+file).padStart(2, "0");
+}
 // The journal named in a file name: "IARJSET1312139-O7-..." / "IJARCCE1511191-..." / "CCE 178 ..." / "ICE 18 ...".
 function journalFromName(name) {
   const n = String(name || "").toUpperCase();
@@ -763,11 +803,9 @@ async function journalFromFiles(fileList) {
     }
     if (best) {
       const d = best.d;
-      if (setMode === "with") $("s_first_doi").value = (PREFIXES[key] || "") + year + "." + best.digits;
-      else {
-        $("s_volume").value = parseInt(d.volume, 10); $("s_issue").value = parseInt(d.issue, 10);
-        $("s_year").value = d.year || year; $("s_first_paper").value = parseInt(d.file_number, 10);
-      }
+      $("s_first_doi").value = (PREFIXES[key] || "") + year + "." + best.digits;      // both forms are filled,
+      $("s_volume").value = parseInt(d.volume, 10); $("s_issue").value = parseInt(d.issue, 10);   // so switching mode loses nothing
+      $("s_year").value = d.year || year; $("s_first_paper").value = parseInt(d.file_number, 10);
       log("From the file name: volume " + parseInt(d.volume, 10) + ", issue " + parseInt(d.issue, 10) + " (" + d.month + "), file no. "
         + parseInt(d.file_number, 10) + "." + (d.note ? " " + d.note : ""), "info");
       changed = true;
@@ -787,7 +825,7 @@ async function upload(fileList) {
     toast("Uploading " + fileList.length + " file(s)…");
     const r = await api(base() + "/papers", { method: "POST", body: fd });
     if (r.warning) toast(r.warning, true);
-    if (!r.ready && r.papers.length) toast("Added. Fill in the remaining issue details (page no.) and the papers will be formatted.");
+    if (r.papers.length && !r.started) toast(r.ready ? "Added. Check the details, then click Confirm & Start TE." : "Added. Fill in the remaining details (page no.), then click Confirm & Start TE.");
     setData(r);
     const hit = batches.find(b => b.id === cur); if (hit) hit.count = r.papers.length;
     renderBatches();
@@ -859,6 +897,7 @@ function setData(d) {
   else if (settled && okp.length && key !== announcedKey) { announcedKey = key; teDone(okp.length); }   // finished: say so once per finished state
   try { logChanges(d); } catch (e) {}
   fillSettings(d.settings);
+  paintStart();
   updateDrop();
   renderPapers();
   clearTimeout(pollTimer);

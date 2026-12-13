@@ -106,6 +106,7 @@ def clean_settings(src):
     if s["year"] and len(s["year"]) != 4:
         raise ValueError("Year must be a 4-digit number.")
     s["month"] = MONTHS[int(s["issue"]) - 1] if s["issue"] else ""     # the issue number sets the month
+    s["confirmed"] = bool(src.get("confirmed"))          # "Confirm & Start TE" was clicked: formatting may run
     return s
 
 
