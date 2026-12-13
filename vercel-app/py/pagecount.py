@@ -1233,7 +1233,8 @@ def render(docx_bytes):
                 shift = avail - nat
         cursor = x + shift
 
-        def draw_seg(seg, cx):
+        def draw_seg(seg, cx, ex=None):
+            ex = extra if ex is None else ex
             for k, a in enumerate(seg):
                 if a.pic:
                     if a.rid:
@@ -1257,7 +1258,7 @@ def render(docx_bytes):
                     if text.strip() or ul:
                         ops.append(["t", page, round(px, 2), round(base - rse, 2), text, bold, ital, round(dsz, 2), colour, ul])
                     px += pw
-                cx += a.w + (a.space + (extra if (k < len(seg) - 1 and a.space > 0) else 0.0))
+                cx += a.w + (a.space + (ex if (k < len(seg) - 1 and a.space > 0) else 0.0))
             return cx
 
         if not has_tab:
@@ -1269,7 +1270,14 @@ def render(docx_bytes):
         while i < len(segs):
             sg = segs[i]
             if isinstance(sg, list):
-                cx = draw_seg(sg, cx)
+                ex = 0.0
+                if jc == "both" and not is_last and i == len(segs) - 1 and len(sg) > 1:
+                    # Word justifies the text after the last tab ("[1].<tab>Author, Title ..."): spread it to the margin
+                    gaps = sum(1 for a in sg[:-1] if a.space > 0)
+                    room = x + avail - cx - seg_width(sg)
+                    if gaps and room > 0:
+                        ex = room / gaps
+                cx = draw_seg(sg, cx, ex)
             else:                                            # a tab: the next piece goes to the next tab stop
                 rel = cx - tab_origin
                 stop = next(((p_, k_) for (p_, k_) in stops if p_ > rel + 0.01), None)
